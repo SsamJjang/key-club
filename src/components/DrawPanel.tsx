@@ -30,9 +30,9 @@ export function DrawControls({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const held = rows.filter((r) => r.status === 'going').length
-  const entered = rows.filter((r) => r.status === 'entered').length
-  const spots = Math.max(0, capacity - held)
+  // Everyone signed up before the selection is an entrant.
+  const entered = rows.filter((r) => r.status === 'entered' || r.status === 'going').length
+  const spots = capacity
   const everyone = entered <= spots
   const alternates = Math.max(0, entered - spots)
 
@@ -56,12 +56,6 @@ export function DrawControls({
           <p className="label mb-0">Officers · random selection{dateLabel ? ` for ${dateLabel}` : ''}</p>
           <p className="mt-1 text-sm">
             <b>{entered}</b> {entered === 1 ? 'entry' : 'entries'} for <b>{spots}</b> {spots === 1 ? 'spot' : 'spots'}
-            {held > 0 && (
-              <span className="muted">
-                {' '}
-                ({held} of {capacity} reserved by officers)
-              </span>
-            )}
             .
           </p>
           <p className="mt-0.5 text-xs muted">
@@ -255,7 +249,6 @@ export function DrawRecord({
           <p className="mt-0.5 text-xs muted">
             {draw.entrants.length} {draw.entrants.length === 1 ? 'entry' : 'entries'} for{' '}
             {draw.capacity - draw.guaranteed} {draw.capacity - draw.guaranteed === 1 ? 'spot' : 'spots'}
-            {draw.guaranteed > 0 && ` (${draw.guaranteed} reserved by officers beforehand)`}
             {verified === true && (
               <span className="ml-1 font-semibold text-emerald-700 dark:text-emerald-300">· Verified</span>
             )}

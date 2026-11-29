@@ -794,7 +794,9 @@ export default function PostDetail() {
                         : 'Sign-ups end once the event is over.'
                       : closed
                         ? 'An officer has closed sign-ups for this event.'
-                        : 'Every spot has been taken.'}
+                        : preDraw
+                          ? 'The entry limit has been reached.'
+                          : 'Every spot has been taken.'}
                   </span>
                 )
               )}
@@ -854,7 +856,7 @@ export default function PostDetail() {
                 </p>
               ) : (
                 <ul className="mt-3 flex flex-wrap gap-2">
-                  {dateRows.map((s) => chip(s, undefined, preDraw && s.status === 'going' ? 'reserved' : undefined))}
+                  {dateRows.map((s) => chip(s))}
                 </ul>
               )}
 

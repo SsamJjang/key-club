@@ -6,7 +6,7 @@
 -- "pool"), then an officer clicks Draw and the database picks at random.
 --
 --   entered   in the pool, waiting for the draw
---   going     picked (or guaranteed a spot by an officer)
+--   going     selected (or given a spot after the selection)
 --   waitlist  not picked; draw_rank orders the alternates
 --
 -- Why the database does the picking, not the browser:
@@ -77,9 +77,10 @@ create table if not exists public.event_draws (
   post_id     uuid not null references public.posts(id) on delete cascade,
   occurs_on   date,
   capacity    integer not null,
-  -- Spots officers had already promised before the draw (added by hand).
+  -- Always 0 now: every sign-up before the selection is an entrant.
+  -- Kept so existing rows and the app's types stay valid.
   guaranteed  integer not null default 0,
-  -- Spots the draw filled: capacity - guaranteed, or fewer if fewer entered.
+  -- Spots the selection filled: capacity, or fewer if fewer entered.
   picked      integer not null,
   -- Every entrant, in drawn order. The first `picked` got in.
   entrants    uuid[] not null default '{}',
@@ -241,10 +242,10 @@ begin
     raise exception 'The selection for this % has already been run.', case when v_series then 'date' else 'event' end;
   end if;
 
-  select count(*) into v_guaranteed
-    from public.event_signups
-   where post_id = p_post_id and occurs_on is not distinct from v_key and status = 'going';
-  v_spots := greatest(v_post.capacity - v_guaranteed, 0);
+  -- No reserved spots: everyone signed up for this date is an entrant,
+  -- including anyone who signed up while the event was first come.
+  v_guaranteed := 0;
+  v_spots := v_post.capacity;
 
   -- 128 random bits from the server's CSPRNG.
   v_seed := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
@@ -257,7 +258,8 @@ begin
         from public.event_signups s
         join public.profiles p on p.id = s.user_id
         join public.members  m on m.email = p.email and m.active
-       where s.post_id = p_post_id and s.occurs_on is not distinct from v_key and s.status = 'entered'
+       where s.post_id = p_post_id and s.occurs_on is not distinct from v_key
+         and s.status in ('entered', 'going')
     ) x;
 
   v_picked := least(v_spots, coalesce(array_length(v_order, 1), 0));
@@ -271,7 +273,8 @@ begin
   -- Entries from members deactivated since signing up: out of the draw.
   update public.event_signups
      set status = 'waitlist', draw_rank = null
-   where post_id = p_post_id and occurs_on is not distinct from v_key and status = 'entered';
+   where post_id = p_post_id and occurs_on is not distinct from v_key
+     and status in ('entered', 'going') and draw_rank is null;
 
   insert into public.event_draws
     (post_id, occurs_on, capacity, guaranteed, picked, entrants, seed, notify, drawn_by)
@@ -316,16 +319,14 @@ begin
   perform 1 from public.posts where id = v_draw.post_id for update;
 
   -- Void first, so the promotion trigger sees no live draw while resetting.
-  -- Everyone who signed up themselves goes back in the pool; spots an
-  -- officer promised by hand stay promised.
+  -- Everyone goes back into the pool.
   update public.event_draws
      set voided_at = now(), voided_by = auth.uid(), void_reason = left(trim(p_reason), 500)
    where id = p_draw_id;
 
   update public.event_signups
      set status = 'entered', draw_rank = null, promoted_at = null
-   where post_id = v_draw.post_id and occurs_on is not distinct from v_draw.occurs_on
-     and added_by is null;
+   where post_id = v_draw.post_id and occurs_on is not distinct from v_draw.occurs_on;
 
   update public.draw_emails
      set status = 'cancelled', detail = 'Selection reversed before this was sent.'
@@ -353,8 +354,8 @@ grant execute on function public.fill_spots(uuid, date) to authenticated;
 -- ---------------------------------------------------------------------
 -- 8. Sign-ups decide their own status for a draw event. Whatever the
 --    browser sends, the database sets it:
---      officer adds someone      -> going (a promised spot)
 --      before the draw           -> entered, unless the pool is full
+--                                   (an officer adding someone skips the limit)
 --      after the draw, room left -> going
 --      after the draw, full      -> waitlist, at the back of the line
 -- ---------------------------------------------------------------------
@@ -372,12 +373,14 @@ begin
   new.draw_rank := null;
   new.promoted_at := null;
 
+  v_live := (public.live_draw(new.post_id, new.occurs_on)).id is not null;
+
+  -- An officer adding someone: into the pool before the selection, straight
+  -- into a spot after it.
   if new.added_by is not null then
-    new.status := 'going';
+    new.status := case when v_live then 'going' else 'entered' end;
     return new;
   end if;
-
-  v_live := (public.live_draw(new.post_id, new.occurs_on)).id is not null;
 
   select count(*) filter (where status = 'going'),
          count(*) filter (where status = 'entered')
@@ -429,7 +432,7 @@ create trigger signups_promote_next
 -- ---------------------------------------------------------------------
 -- 9. Switching an event's mode keeps its sign-ups meaningful.
 --      draw -> first come: everyone still in the pool is going.
---      first come -> draw: existing sign-ups count as promised spots.
+--      first come -> draw: existing sign-ups become entrants.
 --    Capacity raised after a draw: alternates move up.
 -- ---------------------------------------------------------------------
 create or replace function public.posts_signup_mode_changed()
@@ -439,6 +442,11 @@ declare
 begin
   if old.signup_mode = 'draw' and new.signup_mode = 'first_come' then
     update public.event_signups set status = 'going' where post_id = new.id and status = 'entered';
+  end if;
+  if old.signup_mode = 'first_come' and new.signup_mode = 'draw' then
+    update public.event_signups s set status = 'entered', draw_rank = null
+     where s.post_id = new.id and s.status = 'going'
+       and (public.live_draw(new.id, s.occurs_on)).id is null;
   end if;
   if new.signup_mode = 'draw' and coalesce(new.capacity, 0) > coalesce(old.capacity, 0) then
     for r in select distinct occurs_on from public.event_draws where post_id = new.id and voided_at is null loop
@@ -453,3 +461,16 @@ drop trigger if exists posts_signup_mode on public.posts;
 create trigger posts_signup_mode
   after update of signup_mode, capacity on public.posts
   for each row execute function public.posts_signup_mode_changed();
+
+-- ---------------------------------------------------------------------
+-- 10. Repair: events switched to random selection under the first
+--     version of this file kept their existing sign-ups as reserved
+--     spots. Any date not yet selected gets them back as entrants.
+-- ---------------------------------------------------------------------
+update public.event_signups s
+   set status = 'entered', draw_rank = null
+  from public.posts p
+ where p.id = s.post_id
+   and p.signup_mode = 'draw'
+   and s.status = 'going'
+   and (public.live_draw(s.post_id, s.occurs_on)).id is null;

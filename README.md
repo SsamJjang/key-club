@@ -520,7 +520,9 @@ runs the selection.
   and each member's browser recomputes and verifies it.
 - **Reversals are recorded.** Reversing a selection requires a reason, which
   members can see.
-- **Officer-added members keep reserved spots.** The selection fills the rest.
+- **Everyone who signs up before the selection is an entrant,** including
+  members an officer adds by hand and anyone who signed up while the event
+  was first come, first served. There are no reserved spots.
 - **The waitlist moves automatically.** When a selected member withdraws, uses
   the "I can't go" link, or is removed, the next member on the waitlist is
   assigned the spot and notified. Raising Spots after the selection does the
