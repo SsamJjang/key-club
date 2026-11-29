@@ -64,7 +64,11 @@ export default function FundraisersTab() {
     const event = events.find((e) => e.id === postId)
     if (!event) return
 
-    const { data } = await supabase.from('event_signups').select('user_id').eq('post_id', postId)
+    const { data } = await supabase
+      .from('event_signups')
+      .select('user_id')
+      .eq('post_id', postId)
+      .eq('status', 'going')
     setSelected(new Set(((data as { user_id: string }[]) ?? []).map((r) => r.user_id)))
 
     const all = occurrences(event)

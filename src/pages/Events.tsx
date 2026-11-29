@@ -3,7 +3,8 @@ import { supabase } from '../lib/supabase'
 import { loadAbsences, toggleDecline } from '../lib/absence'
 import { useAuth } from '../context/AuthContext'
 import type { Post } from '../lib/types'
-import { addSignup, distinctMembers, removeSignup, signupKey } from '../lib/rsvp'
+import { addSignup, distinctMembers, removeSignup, signupKey, type SignupRow } from '../lib/rsvp'
+import { loadDraws } from '../lib/draw'
 import { Notice, Spinner } from '../components/ui'
 import EventCalendar from '../components/EventCalendar'
 import type { CalendarEvent } from '../components/EventCalendar'
@@ -24,21 +25,22 @@ export default function Events() {
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const [eventsRes, signupsRes, absRes] = await Promise.all([
+    const [eventsRes, signupsRes, absRes, drawsRes] = await Promise.all([
       supabase
         .from('posts')
         .select('*')
         .eq('published', true)
         .in('category', ['event', 'meeting'])
         .order('starts_at', { ascending: true }),
-      supabase.from('event_signups').select('post_id, user_id, occurs_on'),
+      supabase.from('event_signups').select('post_id, user_id, occurs_on, status, draw_rank'),
       loadAbsences(),
+      loadDraws(),
     ])
 
     if (eventsRes.error) setError(eventsRes.error.message)
 
     const signups =
-      (signupsRes.data as { post_id: string; user_id: string; occurs_on: string | null }[]) ?? []
+      (signupsRes.data as (SignupRow & { post_id: string })[]) ?? []
     const events = (eventsRes.data as Post[]) ?? []
 
     setRows(
@@ -51,6 +53,7 @@ export default function Events() {
           mine: mine.some((s) => s.user_id === profile?.id),
           signups: mine,
           absences: absRes.rows.filter((a) => a.post_id === e.id),
+          draws: drawsRes.rows.filter((d) => d.post_id === e.id),
         }
       }),
     )

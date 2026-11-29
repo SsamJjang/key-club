@@ -29,7 +29,7 @@ export default function MemberProfile() {
     Promise.all([
       supabase.from('profiles').select('*').eq('id', id).maybeSingle(),
       supabase.from('member_hours').select('*').eq('user_id', id).maybeSingle(),
-      supabase.from('event_signups').select('post:posts!post_id(*)').eq('user_id', id),
+      supabase.from('event_signups').select('post:posts!post_id(*)').eq('user_id', id).eq('status', 'going'),
       supabase.from('board_positions').select('*'),
       supabase.from('member_fundraisers').select('*').eq('user_id', id).maybeSingle(),
     ]).then(([p, h, s, b, f]) => {

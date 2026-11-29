@@ -3,6 +3,7 @@ import type { ReactNode, RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import type { Instance } from '../../lib/calendar'
 import { rowsFor, statusOf } from '../../lib/calendar'
+import { isDraw, poolSize } from '../../lib/draw'
 import { colorOf } from '../../lib/eventColors'
 import { downloadIcs, googleCalendarUrl, icsForEvent } from '../../lib/ics'
 import { formatServiceHours, isRecurring } from '../../lib/format'
@@ -117,7 +118,11 @@ export default function EventPopover({
 
   const { event, start } = instance
   const status = statusOf(event, start, userId)
-  const { going, mine, spotsLeft } = rowsFor(instance, userId)
+  const { going, mine, spotsLeft, entered, myStatus, myRank, draw } = rowsFor(instance, userId)
+  const drawMode = isDraw(event)
+  const preDraw = drawMode && !draw
+  // Alternate number = rank past the spots the draw filled.
+  const altNo = draw && myRank ? Math.max(1, myRank - draw.picked) : null
   const series = isRecurring(event)
   const meeting = event.category === 'meeting'
   const notices = absencesOn(event, event.absences, start)
@@ -249,8 +254,18 @@ export default function EventPopover({
             </Row>
           ) : (
           <Row icon="people">
+            {preDraw ? (
+            <p className="pt-0.5">
+              🎲 Random draw for {event.capacity} spots
+              <span className="muted"> · {entered + going} of {poolSize(event)} entered{series ? ' this date' : ''}</span>
+              {myStatus === 'entered' && <span className="block text-xs muted">You’re in the draw. Results land here and in your inbox.</span>}
+            </p>
+            ) : (
             <p className="pt-0.5">
               {going} going{series ? ' this date' : ''}
+              {drawMode && <span className="muted"> · drawn at random</span>}
+              {myStatus === 'going' && drawMode && <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-300">You got a spot 🎉</span>}
+              {myStatus === 'waitlist' && altNo && <span className="block text-xs muted">You’re alternate #{altNo}. If a spot opens, it’s yours automatically.</span>}
               {spotsLeft !== null && (
                 <span className="muted">
                   {' · '}
@@ -258,6 +273,7 @@ export default function EventPopover({
                 </span>
               )}
             </p>
+            )}
           </Row>
           )}
 
@@ -304,10 +320,15 @@ export default function EventPopover({
               {busy && <span className="text-xs muted">Saving…</span>}
             </>
           ) : !canAnswer ? (
-            <span className="muted">{status === 'full' ? 'This event is full' : 'Sign-ups are closed'}</span>
+            <span className="muted">
+              {status === 'full' ? (preDraw ? 'The draw is full' : 'This event is full') : 'Sign-ups are closed'}
+            </span>
           ) : (
             <>
-              <span className="font-medium">Going{series ? ' this date' : ''}?</span>
+              <span className="font-medium">
+                {preDraw ? 'Enter the draw' : myStatus === 'waitlist' ? 'Stay on the waitlist' : 'Going'}
+                {series ? ' this date' : ''}?
+              </span>
               <div className="flex gap-2">
                 <RsvpButton on={mine} disabled={busy} onClick={() => !mine && onRsvp(instance)}>
                   Yes

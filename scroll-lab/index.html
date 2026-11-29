@@ -41,6 +41,14 @@
   }
   a { color: inherit; }
 
+  /* The 3D world: one fixed canvas behind every scene. The CSS glow is the
+     fallback for when WebGL is missing; once the scene paints, it covers it. */
+  #world {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0;
+    background: radial-gradient(60% 50% at 50% 42%, rgb(43 95 168 / 0.35), transparent 70%), var(--navy-950);
+  }
+  .scene, .numbers, .events, footer { position: relative; z-index: 1; }
+
   /* Film grain, very faint: keeps the big flat navy from looking cheap. */
   body::after {
     content: '';
@@ -98,9 +106,6 @@
   #hero { height: 320vh; }
   #hero .stage {
     display: grid; place-items: center;
-    background:
-      radial-gradient(60% 50% at 50% 45%, rgb(43 95 168 / 0.35), transparent 70%),
-      var(--navy-950);
   }
   .seal-wrap {
     position: absolute; left: 50%; top: 50%;
@@ -170,7 +175,6 @@
   #manifesto { height: 260vh; }
   #manifesto .stage {
     display: grid; place-items: center; padding: 0 clamp(16px, 8vw, 140px);
-    background: var(--navy-950);
   }
   .manifesto-text {
     max-width: 1100px;
@@ -187,7 +191,7 @@
   /* 3. Numbers: count up when they come into view. */
   .numbers {
     padding: clamp(90px, 14vh, 160px) clamp(16px, 6vw, 80px);
-    background: linear-gradient(var(--navy-950), var(--navy-900));
+    background: linear-gradient(rgb(5 14 29 / 0), rgb(10 26 51 / 0.55));
     border-top: 1px solid var(--line);
   }
   .numbers-grid {
@@ -212,7 +216,7 @@
 
   /* 4. Pillars: vertical scroll moves the cards sideways. */
   #pillars { height: 420vh; }
-  #pillars .stage { background: var(--navy-900); display: flex; flex-direction: column; justify-content: center; }
+  #pillars .stage { display: flex; flex-direction: column; justify-content: center; }
   .pillars-head {
     padding: 0 clamp(16px, 6vw, 80px); margin-bottom: 44px;
     display: flex; align-items: end; justify-content: space-between; gap: 24px;
@@ -231,8 +235,11 @@
     position: relative; overflow: hidden;
     width: min(78vw, 560px); height: min(56vh, 460px);
     border-radius: 22px; padding: 36px;
-    background: linear-gradient(160deg, var(--navy-800), var(--navy-950));
-    border: 1px solid var(--line);
+    background: linear-gradient(160deg, rgb(16 42 79 / 0.5), rgb(5 14 29 / 0.62));
+    border: 1px solid rgb(255 255 255 / 0.12);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
     display: flex; flex-direction: column; justify-content: space-between;
   }
   .pillar::before {
@@ -295,7 +302,6 @@
   #join { height: 200vh; }
   #join .stage {
     display: grid; place-items: center; text-align: center;
-    background: radial-gradient(70% 60% at 50% 60%, rgb(43 95 168 / 0.3), transparent 70%), var(--navy-950);
     padding: 0 16px;
   }
   .join-title {
@@ -340,6 +346,7 @@
 </head>
 <body>
 
+<canvas id="world" aria-hidden="true"></canvas>
 <div class="progress" aria-hidden="true"></div>
 
 <nav class="nav" id="nav">
@@ -570,6 +577,289 @@
     requestAnimationFrame(step)
   }
 })()
+</script>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+/*
+ * The 3D world. A few large, slow objects in a dark studio:
+ *   - a liquid glass orb that breathes (iridescent, refracts what's behind it)
+ *   - two gyroscope rings, gold and pale chrome, that echo the seal's ring
+ *   - a dark planet low on the horizon, rim-lit gold from behind
+ *   - a handful of small chrome / gold / navy pieces drifting at different depths
+ * Each section has a "pose" for the big objects; scrolling blends between
+ * poses and everything eases toward its target, so motion always feels heavy.
+ */
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+
+const canvas = document.getElementById('world')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+let renderer
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+} catch { /* no WebGL: the CSS glow on #world stays as the backdrop */ }
+
+if (renderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75))
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.05
+
+  const NAVY = 0x050e1d
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color(NAVY)
+  scene.fog = new THREE.Fog(NAVY, 10, 24)
+
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  scene.environmentIntensity = 0.55
+
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 60)
+  camera.position.set(0, 0, 8)
+
+  // Light: a warm gold rim from behind-left, a cool blue fill from the right.
+  const rim = new THREE.DirectionalLight(0xf6c86a, 3.2); rim.position.set(-4, 3.5, -4)
+  const fill = new THREE.DirectionalLight(0x6c9bff, 1.3); fill.position.set(5, -1, 3)
+  const top = new THREE.DirectionalLight(0xffffff, 0.6); top.position.set(0, 6, 2)
+  scene.add(rim, fill, top)
+
+  // Backdrop glow: a soft blue haze far behind everything (the orb refracts it).
+  const glowTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 512
+    const g = c.getContext('2d')
+    const grd = g.createRadialGradient(256, 256, 0, 256, 256, 256)
+    grd.addColorStop(0, 'rgba(60,110,190,0.75)')
+    grd.addColorStop(0.45, 'rgba(30,70,140,0.28)')
+    grd.addColorStop(1, 'rgba(10,26,51,0)')
+    g.fillStyle = grd; g.fillRect(0, 0, 512, 512)
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace
+    return t
+  })()
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, fog: false })
+  )
+  glow.position.z = -12
+  scene.add(glow)
+
+  // Liquid glass orb. Indexed icosphere so normals stay smooth while it deforms.
+  const orbGeo = (() => {
+    const g = new THREE.IcosahedronGeometry(1, 40)
+    g.deleteAttribute('normal'); g.deleteAttribute('uv')
+    const m = mergeVertices(g); m.computeVertexNormals(); return m
+  })()
+  const orbBase = orbGeo.attributes.position.array.slice()
+  const orb = new THREE.Mesh(orbGeo, new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, metalness: 0, roughness: 0.05,
+    transmission: 1, thickness: 1.6, ior: 1.48, dispersion: 0.35,
+    iridescence: 1, iridescenceIOR: 1.32, iridescenceThicknessRange: [180, 720],
+    clearcoat: 1, clearcoatRoughness: 0.04,
+    attenuationColor: new THREE.Color(0x9cb8ee), attenuationDistance: 2.4,
+  }))
+
+  // A small gold seed suspended inside the orb, so the glass has something to bend.
+  const seed = new THREE.Mesh(
+    new THREE.TorusKnotGeometry(0.22, 0.05, 220, 24, 2, 3),
+    new THREE.MeshPhysicalMaterial({ color: 0xe5ad2c, metalness: 1, roughness: 0.18 })
+  )
+  const orbGroup = new THREE.Group(); orbGroup.add(orb, seed)
+
+  // Gyroscope: a gold ring and a hairline chrome ring on different axes.
+  const gold = new THREE.Mesh(
+    new THREE.TorusGeometry(1.75, 0.032, 48, 360),
+    new THREE.MeshPhysicalMaterial({ color: 0xe5ad2c, metalness: 1, roughness: 0.2, clearcoat: 0.5 })
+  )
+  const chrome = new THREE.Mesh(
+    new THREE.TorusGeometry(2.2, 0.011, 24, 400),
+    new THREE.MeshPhysicalMaterial({ color: 0xdfe7f3, metalness: 1, roughness: 0.12 })
+  )
+  const rings = new THREE.Group(); rings.add(gold, chrome)
+
+  // Planet on the horizon.
+  const planet = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 128, 96),
+    new THREE.MeshStandardMaterial({ color: 0x081428, roughness: 0.62, metalness: 0.15, envMapIntensity: 0.12 })
+  )
+
+  scene.add(orbGroup, rings, planet)
+
+  // Drifters: small pieces at different depths; nearer ones scroll past faster.
+  const mats = {
+    chrome: new THREE.MeshPhysicalMaterial({ color: 0xd4dceb, metalness: 1, roughness: 0.1 }),
+    gold: new THREE.MeshPhysicalMaterial({ color: 0xe5ad2c, metalness: 1, roughness: 0.22 }),
+    navy: new THREE.MeshPhysicalMaterial({ color: 0x1d4581, metalness: 0.2, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08 }),
+    glass: orb.material,
+  }
+  const geos = {
+    sphere: new THREE.SphereGeometry(1, 48, 32),
+    capsule: new THREE.CapsuleGeometry(0.35, 0.9, 12, 32),
+    box: new RoundedBoxGeometry(1, 1, 1, 6, 0.2),
+    torus: new THREE.TorusGeometry(0.7, 0.24, 32, 96),
+  }
+  const drifters = [
+    ['sphere', 'chrome', [-4.6, 2.2, -3.5], 0.32],
+    ['capsule', 'gold', [4.4, -1.8, -2.5], 0.42],
+    ['box', 'navy', [-3.4, -2.6, -1.5], 0.36],
+    ['sphere', 'glass', [3.1, 2.8, -5.5], 0.55],
+    ['torus', 'navy', [5.6, 3.4, -7], 0.6],
+    ['sphere', 'gold', [-1.6, -3.6, -6], 0.22],
+    ['box', 'chrome', [1.6, 4.2, -8], 0.42],
+    ['capsule', 'navy', [-6.2, 0.4, -6.5], 0.5],
+    ['sphere', 'chrome', [0.8, -4.4, -2], 0.14],
+  ].map(([g, m, p, s], i) => {
+    const mesh = new THREE.Mesh(geos[g], mats[m])
+    mesh.scale.setScalar(s)
+    mesh.rotation.set(i * 1.3, i * 0.7, i * 0.4)
+    scene.add(mesh)
+    return { mesh, base: p, spin: 0.08 + (i % 4) * 0.035, phase: i * 1.7 }
+  })
+
+  // ---------- poses ----------
+  // [x, y, z, scale] for the orb, the rings, and the planet.
+  const P = {
+    heroA:   { orb: [0, 0.7, 0, 1.05],     rings: [0, 0.7, 0, 1],        planet: [0, -8.7, -6, 6] },
+    heroB:   { orb: [2.5, 0.5, -1, 0.82],  rings: [2.5, 0.5, -1, 0.85],  planet: [0, -8.2, -6, 6] },
+    mani:    { orb: [3.6, 1.2, -2.6, 0.8], rings: [-3.4, -1.3, -2.2, 0.95], planet: [0, -9.4, -6, 6] },
+    numbers: { orb: [-3.3, 0.9, -2.2, 0.9], rings: [-3.3, 0.9, -2.2, 1.1], planet: [4.5, -7.2, -7, 5] },
+    pillA:   { orb: [3.9, 1.7, -3.2, 0.72], rings: [5.4, -1.6, -4, 1.2],  planet: [6, -6.6, -8, 5] },
+    pillB:   { orb: [-3.9, 1.7, -3.2, 0.72], rings: [-2.2, -1.6, -4, 1.2], planet: [-2, -6.8, -8, 5] },
+    joinA:   { orb: [0, 0.9, -1.8, 0.85],  rings: [0, 0.9, -1.8, 0.95], planet: [0, -8.8, -6, 6] },
+    joinB:   { orb: [0, 0.35, -0.6, 1.2],  rings: [0, 0.35, -0.6, 1.3],  planet: [0, -7.9, -6, 6] },
+  }
+  const $ = (id) => document.getElementById(id)
+  let anchors = []
+  function layout() {
+    const w = innerWidth, h = innerHeight
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+    const top = (el) => el.getBoundingClientRect().top + scrollY
+    const run = (el) => el.offsetHeight - h
+    const hero = $('hero'), mani = $('manifesto'), nums = $('numbers'), pill = $('pillars'), join = $('join')
+    anchors = [
+      [top(hero), P.heroA],
+      [top(hero) + run(hero), P.heroB],
+      [top(mani) + run(mani) * 0.5, P.mani],
+      [top(nums), P.numbers],
+      [top(pill), P.pillA],
+      [top(pill) + run(pill), P.pillB],
+      [top(join) - h * 0.3, P.joinA],
+      [top(join) + run(join), P.joinB],
+    ]
+    // Glow is sized to the view at its depth.
+    const vh = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (camera.position.z - glow.position.z)
+    glow.scale.set(vh * 1.4, vh * 1.4, 1)
+  }
+
+  const ease = (t) => t * t * (3 - 2 * t)
+  function targetPose(y) {
+    if (y <= anchors[0][0]) return anchors[0][1]
+    for (let i = 0; i < anchors.length - 1; i++) {
+      const [y0, a] = anchors[i], [y1, b] = anchors[i + 1]
+      if (y <= y1) {
+        const t = ease(Math.min(1, Math.max(0, (y - y0) / Math.max(1, y1 - y0))))
+        const out = {}
+        for (const k in a) out[k] = a[k].map((v, j) => v + (b[k][j] - v) * t)
+        return out
+      }
+    }
+    return anchors[anchors.length - 1][1]
+  }
+
+  // Current (eased) pose, starting at the target so the first frame doesn't swoop.
+  let cur = null
+  const mouse = { x: 0, y: 0, tx: 0, ty: 0 }
+  addEventListener('pointermove', (e) => {
+    mouse.tx = (e.clientX / innerWidth) * 2 - 1
+    mouse.ty = (e.clientY / innerHeight) * 2 - 1
+  }, { passive: true })
+  addEventListener('resize', layout)
+  layout()
+  // Fonts and images shift section heights once they load.
+  addEventListener('load', layout)
+
+  function place(obj, [x, y, z, s], xs) {
+    obj.position.set(x * xs, y, z)
+    obj.scale.setScalar(s * (xs < 1 ? 0.75 + 0.25 * xs : 1))
+  }
+
+  const pos = orbGeo.attributes.position
+  function breathe(t) {
+    const a = pos.array
+    for (let i = 0; i < a.length; i += 3) {
+      const x = orbBase[i], y = orbBase[i + 1], z = orbBase[i + 2]
+      const n1 = Math.sin(x * 1.7 + t * 0.55) * Math.sin(y * 1.9 + t * 0.42) * Math.sin(z * 1.5 + t * 0.5)
+      const n2 = Math.sin(x * 3.3 - t * 0.7 + y * 1.6) * Math.sin(z * 2.9 + t * 0.6)
+      const d = 1 + n1 * 0.15 + n2 * 0.04
+      a[i] = x * d; a[i + 1] = y * d; a[i + 2] = z * d
+    }
+    pos.needsUpdate = true
+    orbGeo.computeVertexNormals()
+  }
+
+  const events = $('events')
+  const clock = new THREE.Clock()
+  let t = 0
+  function tick() {
+    requestAnimationFrame(tick)
+    const dt = Math.min(clock.getDelta(), 0.05)
+
+    // Nothing to draw while the ivory events section fills the screen.
+    const er = events.getBoundingClientRect()
+    if (er.top <= 0 && er.bottom >= innerHeight) return
+
+    if (!reduce) t += dt
+    const target = targetPose(scrollY)
+    const k = reduce || !cur ? 1 : 1 - Math.exp(-dt * 3.2)
+    if (!cur) cur = structuredClone(target)
+    for (const key in cur) cur[key] = cur[key].map((v, j) => v + (target[key][j] - v) * k)
+
+    // Narrow screens: pull everything toward the centre and shrink a bit.
+    const xs = Math.min(1, camera.aspect / 1.5)
+    place(orbGroup, cur.orb, xs)
+    place(rings, cur.rings, xs)
+    place(planet, cur.planet, xs)
+
+    const total = scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)
+    if (!reduce) breathe(t)
+    orb.rotation.y = t * 0.06
+    seed.rotation.set(t * 0.3, t * 0.22, 0)
+    gold.rotation.set(1.15 + Math.sin(t * 0.17) * 0.18 + total * 2.4, t * 0.11, 0)
+    chrome.rotation.set(1.9 + Math.cos(t * 0.13) * 0.2, -0.4 - total * 1.6, t * 0.07)
+    planet.rotation.y = t * 0.02
+
+    // Drifters scroll past with depth parallax and wrap around top/bottom.
+    for (const d of drifters) {
+      const [bx, by, bz] = d.base
+      const depth = (bz + 9) / 9 // 0 far .. 1 near
+      let y = by + scrollY * 0.0016 * (0.35 + depth) + Math.sin(t * 0.4 + d.phase) * 0.18
+      y = ((y + 6) % 12 + 12) % 12 - 6
+      d.mesh.position.set(bx * xs, y, bz)
+      d.mesh.rotation.x += dt * d.spin
+      d.mesh.rotation.y += dt * d.spin * 0.7
+    }
+
+    // The camera floats a little with the pointer.
+    mouse.x += (mouse.tx - mouse.x) * (1 - Math.exp(-dt * 2))
+    mouse.y += (mouse.ty - mouse.y) * (1 - Math.exp(-dt * 2))
+    camera.position.x = mouse.x * 0.35 + Math.sin(t * 0.07) * 0.15
+    camera.position.y = -mouse.y * 0.22 + Math.cos(t * 0.09) * 0.1
+    camera.lookAt(0, 0, 0)
+    glow.position.x = cur.orb[0] * xs * 0.5
+    glow.position.y = cur.orb[1] * 0.5
+
+    renderer.render(scene, camera)
+  }
+  tick()
+}
 </script>
 </body>
 </html>

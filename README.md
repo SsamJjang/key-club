@@ -501,6 +501,35 @@ member and officers, and the standing is visible to the club.
   [`WeeklyHoursEmail.gs`](google-apps-script/WeeklyHoursEmail.gs) over the old
   one in Apps Script; nothing else about the trigger changes.
 
+
+---
+
+## Update 014 — random draws
+
+Run [`supabase/014_signup_draw.sql`](supabase/014_signup_draw.sql). Safe to
+re-run; every existing event stays first come, first served.
+
+For an event more people want than it has room for, pick **🎲 Random draw**
+under *How spots are filled* in the editor. **Spots** is how many get in;
+**Entries accepted** defaults to twice that. Members click **Enter the draw**
+until the pool is full, then an officer opens the event and clicks **Draw**.
+
+- **The database picks, not the browser.** One live draw per date. It stores
+  a random seed and the drawn order (`sha256(seed:member id)`, ascending), and
+  every member's browser re-checks it: "✓ verified in your browser".
+- **Undo is public.** It needs a reason, and members see that it was redrawn.
+- **Officer-added people are promised spots.** The draw fills what's left.
+- **Alternates move up on their own.** When someone with a spot cancels, taps
+  "I can't go", or is removed, the next alternate gets the spot and an email.
+  Raising Spots after a draw moves alternates up too.
+- **Results** show on the event page (picked, alternates in order) and are
+  emailed: "You're in", "You're alternate #2", "A spot opened up".
+
+**Emails:** add [`google-apps-script/EventDraws.gs`](google-apps-script/EventDraws.gs)
+to the Apps Script project and paste the updated `EventReminders.gs`. It has
+no trigger of its own; the reminder trigger's once-a-minute run sends draw
+emails too. Test with `DR_SEND_TO_MEMBERS = false`, then set it to `true`.
+
 ---
 
 ## Deploying

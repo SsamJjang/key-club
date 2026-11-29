@@ -44,7 +44,8 @@ export default function MyProfile() {
       supabase
         .from('event_signups')
         .select('post:posts!post_id(*)')
-        .eq('user_id', profile.id),
+        .eq('user_id', profile.id)
+        .eq('status', 'going'),
       supabase.from('board_positions').select('*'),
       supabase.from('member_fundraisers').select('*').eq('user_id', profile.id).maybeSingle(),
     ]).then(([h, s, b, f]) => {

@@ -1,6 +1,7 @@
 import { dayKey, fromDayKey, hasEnded, isRecurring, occurrenceEnded, occurrences } from './format'
 import type { SignupRow } from './rsvp'
-import type { EventAbsence, Post } from './types'
+import type { EventAbsence, EventDraw, Post } from './types'
+import { isDraw, liveDraw, poolSize, statusOf as rowStatus, tally } from './draw'
 import { colorOf, type EventColorKey } from './eventColors'
 
 /**
@@ -22,6 +23,8 @@ export interface CalendarEvent extends Post {
   signups: SignupRow[]
   /** "Can't make it" / "late" notices: all of them for officers, your own otherwise. */
   absences: EventAbsence[]
+  /** Random draws for this event (014), live and undone. */
+  draws?: EventDraw[]
 }
 
 export interface Instance {
@@ -234,8 +237,16 @@ export function statusOf(event: CalendarEvent, day: Date | null, userId: string 
   // going unless you declined that date.
   if (event.category === 'meeting') return declined(event, key, userId) ? 'declined' : 'going'
   if (mine) return 'going'
-  // Capacity is per date for a series — twenty spots at each session.
-  if (event.capacity && rows.length >= event.capacity) return 'full'
+  const t = tally(rows)
+  if (isDraw(event)) {
+    // Before the draw, "full" means the pool; after it, the spots.
+    const drawn = Boolean(liveDraw(event.draws ?? [], event.id, key))
+    if (!drawn && t.going + t.entered >= poolSize(event)) return 'full'
+    if (drawn && t.going >= event.capacity!) return 'full'
+  } else if (event.capacity && t.going >= event.capacity) {
+    // Capacity is per date for a series — twenty spots at each session.
+    return 'full'
+  }
   if (!event.signup_open) return 'closed'
   return 'open'
 }
@@ -258,12 +269,21 @@ export function declined(event: CalendarEvent, key: string | null, userId: strin
 /** Sign-up numbers for one instance — a series counts only its own date. */
 export function rowsFor(instance: Instance, userId: string | null) {
   const { event, key } = instance
-  const rows = isRecurring(event) ? event.signups.filter((s) => s.occurs_on === key) : event.signups
+  const series = isRecurring(event)
+  const rows = series ? event.signups.filter((s) => s.occurs_on === key) : event.signups
+  const t = tally(rows)
+  const myRow = userId ? rows.find((s) => s.user_id === userId) : undefined
+  const draw = isDraw(event) ? liveDraw(event.draws ?? [], event.id, series ? key : null) : null
   return {
     rows,
-    going: rows.length,
-    mine: userId ? rows.some((s) => s.user_id === userId) : event.mine,
-    spotsLeft: event.capacity ? Math.max(0, event.capacity - rows.length) : null,
+    going: t.going,
+    entered: t.entered,
+    waitlist: t.waitlist,
+    mine: userId ? Boolean(myRow) : event.mine,
+    myStatus: myRow ? rowStatus(myRow) : null,
+    myRank: myRow?.draw_rank ?? null,
+    draw,
+    spotsLeft: event.capacity ? Math.max(0, event.capacity - t.going) : null,
   }
 }
 

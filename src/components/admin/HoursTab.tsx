@@ -67,6 +67,8 @@ export default function HoursTab() {
       .from('event_signups')
       .select('user_id, occurs_on')
       .eq('post_id', postId)
+      // Only people with a spot: not draw entrants or alternates who didn't get in.
+      .eq('status', 'going')
     const rows = (data as SignupRow[]) ?? []
     setEventSignups(rows)
 

@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext'
 import type { Post } from '../lib/types'
 import { dayKey, formatDateTime, formatServiceHours, gradeLabel, isRecurring, nextOccurrence } from '../lib/format'
 import { colorOf } from '../lib/eventColors'
+import { isDraw, poolSize, tally } from '../lib/draw'
+import type { SignupStatus } from '../lib/types'
 import PostCard from '../components/PostCard'
 import CoverImage from '../components/CoverImage'
 import Logo from '../components/Logo'
@@ -12,8 +14,23 @@ import { CategoryBadge, EmptyState, Notice, SectionTitle, Spinner } from '../com
 
 const POST_SELECT = '*, author:profiles!author_id(id, full_name, avatar_url, title)'
 
-type Signup = { post_id: string; user_id: string; occurs_on: string | null }
-type Upcoming = { post: Post; at: Date; going: number; mine: boolean; spotsLeft: number | null }
+type Signup = {
+  post_id: string
+  user_id: string
+  occurs_on: string | null
+  status?: SignupStatus | null
+  draw_rank?: number | null
+}
+type Upcoming = {
+  post: Post
+  at: Date
+  going: number
+  mine: boolean
+  spotsLeft: number | null
+  /** Draw events only: entries in the pool, and whether it's been drawn. */
+  entered: number
+  drawn: boolean
+}
 
 function greeting() {
   const h = new Date().getHours()
@@ -54,7 +71,7 @@ export default function Home() {
         // Every event, not just ones starting after now: a weekly series that
         // began last month still has dates coming up.
         supabase.from('posts').select(POST_SELECT).eq('published', true).eq('category', 'event'),
-        supabase.from('event_signups').select('post_id, user_id, occurs_on'),
+        supabase.from('event_signups').select('post_id, user_id, occurs_on, status, draw_rank'),
         supabase.from('profiles').select('id', { count: 'exact', head: true }),
         supabase.from('member_hours').select('user_id, approved_hours'),
         supabase.from('club_settings').select('hours_goal').maybeSingle(),
@@ -96,12 +113,16 @@ export default function Home() {
         .map(({ post, at }) => {
           const key = isRecurring(post) ? dayKey(at) : null
           const rows = signups.filter((s) => s.post_id === post.id && (key === null || s.occurs_on === key))
+          const t = tally(rows)
           return {
             post,
             at,
-            going: rows.length,
+            going: t.going,
             mine: rows.some((s) => s.user_id === profile?.id),
-            spotsLeft: post.capacity ? Math.max(0, post.capacity - rows.length) : null,
+            spotsLeft: post.capacity ? Math.max(0, post.capacity - t.going) : null,
+            entered: t.entered,
+            // Ranks only exist once a draw has run.
+            drawn: rows.some((s) => s.draw_rank != null),
           }
         })
         .sort((a, b) => a.at.getTime() - b.at.getTime()),
@@ -333,7 +354,9 @@ function MyService({ hours, goal, next }: { hours: number; goal: number; next: U
 
 /** An open service opportunity: when, where, what it gives, and how much room is left. */
 function ServeCard({ item }: { item: Upcoming }) {
-  const { post, at, going, spotsLeft } = item
+  const { post, at, going, spotsLeft, entered, drawn } = item
+  const draw = isDraw(post)
+  const pool = poolSize(post)
   const hours = formatServiceHours(post)
   const filled = post.capacity ? Math.min(100, (going / post.capacity) * 100) : 0
 
@@ -361,10 +384,25 @@ function ServeCard({ item }: { item: Upcoming }) {
       {post.summary && <p className="mt-4 line-clamp-2 text-sm">{post.summary}</p>}
 
       <div className="mt-auto pt-5">
-        {post.capacity ? (
+        {draw && !drawn ? (
           <>
             <div className="flex justify-between text-xs">
-              <span className="muted">{going} going</span>
+              <span className="muted">🎲 Random draw · {post.capacity} spots</span>
+              <span className="font-semibold text-gold-600 dark:text-gold-300">
+                {entered + going} of {pool} entered
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
+              <div
+                className="h-full rounded-full bg-gold-400"
+                style={{ width: `${Math.max(Math.min(100, ((entered + going) / pool) * 100), 4)}%` }}
+              />
+            </div>
+          </>
+        ) : post.capacity ? (
+          <>
+            <div className="flex justify-between text-xs">
+              <span className="muted">{going} going{draw ? ' · drawn' : ''}</span>
               <span className="font-semibold text-gold-600 dark:text-gold-300">
                 {spotsLeft} spot{spotsLeft === 1 ? '' : 's'} left
               </span>
@@ -384,7 +422,7 @@ function ServeCard({ item }: { item: Upcoming }) {
           ) : (
             <span />
           )}
-          <span className="font-semibold text-navy-600 group-hover:underline dark:text-navy-200">Sign up →</span>
+          <span className="font-semibold text-navy-600 group-hover:underline dark:text-navy-200">{draw && !drawn ? 'Enter the draw →' : 'Sign up →'}</span>
         </div>
       </div>
     </Link>

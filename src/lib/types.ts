@@ -2,6 +2,8 @@ export type Role = 'member' | 'officer' | 'admin'
 export type Category = 'news' | 'notice' | 'event' | 'meeting'
 /** Who a meeting invites. Officers = officer/admin role or a board seat. */
 export type Audience = 'everyone' | 'officers'
+/** first_come: sign up and you're in. draw: enter a pool, officers draw at random. */
+export type SignupMode = 'first_come' | 'draw'
 export type HoursStatus = 'pending' | 'approved' | 'rejected'
 
 export interface BoardPosition {
@@ -66,6 +68,10 @@ export interface Post {
   hours_tbd: boolean
   capacity: number | null
   signup_open: boolean
+  /** How spots are filled: first come, or a random draw from a pool (014). */
+  signup_mode: SignupMode
+  /** Draw only: how many entries the pool takes. Null = twice the spots. */
+  draw_pool: number | null
   /**
    * One of the named palette colours in `lib/eventColors`. Null means the
    * category's default. The calendar filters and legends on this, so it is
@@ -90,12 +96,41 @@ export interface EventSignup {
    * for a single-date event, and for one with no date set yet.
    */
   occurs_on: string | null
-  status: 'going' | 'waitlist'
+  /**
+   * going = has a spot. entered = in a draw's pool, not drawn yet.
+   * waitlist = not picked (or joined after a full draw); draw_rank orders it.
+   */
+  status: SignupStatus
   attended: boolean
+  /** Position in the draw: 1..n. The first `picked` got in. */
+  draw_rank?: number | null
+  /** When an alternate was moved up into a spot. */
+  promoted_at?: string | null
   created_at: string
   /** The officer who put them on, when it wasn't the member (011). */
   added_by?: string | null
   profile?: Pick<Profile, 'id' | 'full_name' | 'avatar_url' | 'grade'> | null
+}
+
+export type SignupStatus = 'going' | 'waitlist' | 'entered'
+
+/** One random draw for one date of an event (014). Readable by every member. */
+export interface EventDraw {
+  id: string
+  post_id: string
+  occurs_on: string | null
+  capacity: number
+  guaranteed: number
+  picked: number
+  /** Every entrant in drawn order. */
+  entrants: string[]
+  seed: string
+  notify: boolean
+  drawn_by: string | null
+  drawn_at: string
+  voided_at: string | null
+  voided_by: string | null
+  void_reason: string | null
 }
 
 /** "I can't make it" / "I'll be late" — one per member per event date. */

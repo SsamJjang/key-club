@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import { dayKey, isRecurring, occurrences } from './format'
-import type { Post } from './types'
+import type { Post, SignupStatus } from './types'
 
 /**
  * Sign-ups, which are per-date once an event repeats.
@@ -11,7 +11,13 @@ import type { Post } from './types'
  * empty date means "all of them" or "none of them".
  */
 
-export type SignupRow = { user_id: string; occurs_on: string | null }
+export type SignupRow = {
+  user_id: string
+  occurs_on: string | null
+  /** Missing on old selects, which only ever held 'going' rows. */
+  status?: SignupStatus | null
+  draw_rank?: number | null
+}
 
 /** The date key a sign-up should carry, given what the member clicked. */
 export function signupKey(post: Post, date: Date | null): string | null {

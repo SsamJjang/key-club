@@ -10,7 +10,7 @@ import { uploadTracker } from '../lib/images'
 import { bodyImages } from '../lib/gallery'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import type { Audience, Category, Post } from '../lib/types'
+import type { Audience, Category, Post, SignupMode } from '../lib/types'
 import { isDated } from '../lib/types'
 import { slugify } from '../lib/format'
 import { isColorKey, type EventColorKey } from '../lib/eventColors'
@@ -33,6 +33,8 @@ const BLANK = {
   hours_tbd: false,
   capacity: '',
   signup_open: true,
+  signup_mode: 'first_come' as SignupMode,
+  draw_pool: '',
   color: null as EventColorKey | null,
   calendar_label: '',
   audience: 'everyone' as Audience,
@@ -111,6 +113,8 @@ export default function PostEditor() {
             hours_tbd: p.hours_tbd,
             capacity: p.capacity != null ? String(p.capacity) : '',
             signup_open: p.signup_open,
+            signup_mode: p.signup_mode ?? 'first_come',
+            draw_pool: p.draw_pool != null ? String(p.draw_pool) : '',
             color: isColorKey(p.color) ? p.color : null,
             calendar_label: p.calendar_label ?? '',
             audience: p.audience ?? 'everyone',
@@ -153,6 +157,15 @@ export default function PostEditor() {
   }
 
   async function save(publish?: boolean) {
+    const drawing = isEvent && form.signup_mode === 'draw'
+    if (drawing && !(Number(form.capacity) > 0)) {
+      setError('A random draw needs a number of spots. Fill in Spots, or switch to first come.')
+      return
+    }
+    if (drawing && form.draw_pool && Number(form.draw_pool) < Number(form.capacity)) {
+      setError('Entries accepted can’t be fewer than the spots being drawn.')
+      return
+    }
     setSaving(true)
     setError(null)
 
@@ -181,6 +194,8 @@ export default function PostEditor() {
       hours_tbd: isEvent && form.hours_tbd,
       capacity: isEvent && form.capacity ? Number(form.capacity) : null,
       signup_open: isEvent ? form.signup_open : true,
+      signup_mode: drawing ? 'draw' : 'first_come',
+      draw_pool: drawing && form.draw_pool ? Number(form.draw_pool) : null,
       // Colour is a calendar concern, so it travels with events only.
       color: dated ? form.color : null,
       calendar_label: dated ? form.calendar_label.trim() || null : null,
@@ -198,9 +213,13 @@ export default function PostEditor() {
       // hunting through the app instead of the SQL editor.
       const missing = error.code === 'PGRST204' && /color|calendar_label/.test(error.message)
 
+      const missingDraw = error.code === 'PGRST204' && /signup_mode|draw_pool/.test(error.message)
+
       setError(
         error.code === '23505'
           ? 'That slug is already taken — pick a different one.'
+          : missingDraw
+            ? 'The database is missing the random-draw columns. Run supabase/014_signup_draw.sql in the Supabase SQL editor, then reload this page and try again.'
           : missing
             ? 'The database is missing the event-colour columns. Run supabase/006_event_colors.sql in the Supabase SQL editor, then reload this page. (If you just ran it, run NOTIFY pgrst, \'reload schema\'; too — the API caches the schema.)'
             : error.message,
@@ -405,7 +424,7 @@ export default function PostEditor() {
                     />
                   </div>
                   <div>
-                    <label className="label" htmlFor="cap">Capacity</label>
+                    <label className="label" htmlFor="cap">{form.signup_mode === 'draw' ? 'Spots' : 'Capacity'}</label>
                     <input
                       id="cap"
                       type="number"
@@ -413,9 +432,58 @@ export default function PostEditor() {
                       className="field"
                       value={form.capacity}
                       onChange={(e) => setForm({ ...form, capacity: e.target.value })}
-                      placeholder="No limit"
+                      placeholder={form.signup_mode === 'draw' ? 'Required' : 'No limit'}
                     />
                   </div>
+                </div>
+                <div>
+                  <span className="label">How spots are filled</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      ['first_come', 'First come', 'Sign up and you’re in.'],
+                      ['draw', 'Random draw', 'People enter, officers draw.'],
+                    ] as const).map(([value, title, hint]) => (
+                      <label
+                        key={value}
+                        className={`cursor-pointer rounded-xl border px-3 py-2 text-sm transition ${
+                          form.signup_mode === value
+                            ? 'border-transparent bg-navy-100 text-navy-800 dark:bg-navy-700 dark:text-navy-50'
+                            : 'border-[var(--line-strong)] hover:bg-[var(--surface-2)]'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="signup_mode"
+                          className="sr-only"
+                          checked={form.signup_mode === value}
+                          onChange={() => setForm({ ...form, signup_mode: value })}
+                        />
+                        <span className="block font-semibold">{value === 'draw' ? '🎲 ' : ''}{title}</span>
+                        <span className="block text-xs muted">{hint}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {form.signup_mode === 'draw' && (
+                    <div className="mt-3 space-y-2">
+                      <label className="label" htmlFor="pool">Entries accepted</label>
+                      <input
+                        id="pool"
+                        type="number"
+                        min={form.capacity || 1}
+                        className="field"
+                        value={form.draw_pool}
+                        onChange={(e) => setForm({ ...form, draw_pool: e.target.value })}
+                        placeholder={
+                          Number(form.capacity) > 0 ? `${Number(form.capacity) * 2} (twice the spots)` : 'Twice the spots'
+                        }
+                      />
+                      <p className="text-xs muted">
+                        Sign-ups close once this many have entered. When you’re ready, open the event and
+                        click <b>Draw</b>: {form.capacity || 'the'} spots are picked at random, and everyone
+                        else becomes a numbered alternate who moves up automatically if someone drops out.
+                      </p>
+                    </div>
+                  )}
                 </div>
                 <label className="flex items-center gap-3 text-sm">
                   <input

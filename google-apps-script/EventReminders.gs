@@ -41,6 +41,10 @@ var ER_TEST_LIMIT = 3;
 
 /** Run every minute by createEventReminderTrigger(). Sends what's queued. */
 function processEventReminders() {
+  // Draw results (EventDraws.gs) ride on this same once-a-minute trigger.
+  if (typeof processDrawEmails === 'function') {
+    try { processDrawEmails(); } catch (err) { Logger.log('Draw emails failed: %s', err.message); }
+  }
   erRecoverStuck_();
   var queued = erFetch_('/rest/v1/event_reminders?select=*&status=eq.queued&order=requested_at&limit=5');
   if (!queued || queued.length === 0) return;

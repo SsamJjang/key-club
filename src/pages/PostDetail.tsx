@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import type { EventAbsence, EventSignup, Post } from '../lib/types'
+import type { EventAbsence, EventDraw, EventSignup, Post } from '../lib/types'
+import { isDraw, liveDraw, loadDraws, poolSize, tally, voidedDraws } from '../lib/draw'
+import { DrawControls, DrawRecord } from '../components/DrawPanel'
 import { AUDIENCE_LABEL, isDated } from '../lib/types'
 import { KIND_LABEL, absencesOn, loadAbsences, toggleDecline } from '../lib/absence'
 import AbsenceList from '../components/AbsenceList'
@@ -44,6 +46,10 @@ export default function PostDetail() {
   /** Which date of a series is on screen. Null = "whichever is next up". */
   const [pickedDate, setPickedDate] = useState<string | null>(null)
   const [signups, setSignups] = useState<EventSignup[]>([])
+  /** Random draws for this event, live and undone (014). */
+  const [draws, setDraws] = useState<EventDraw[]>([])
+  /** The draw just run on this screen, so its names can be revealed in turn. */
+  const [revealId, setRevealId] = useState<string | null>(null)
   /** Officers get everyone's; members only their own (RLS). */
   const [absences, setAbsences] = useState<EventAbsence[]>([])
   const [loading, setLoading] = useState(true)
@@ -74,6 +80,11 @@ export default function PostDetail() {
     setSignups((data as EventSignup[]) ?? [])
   }, [])
 
+  const reloadDraws = useCallback(async (postId: string) => {
+    const { rows } = await loadDraws(postId)
+    setDraws(rows)
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     if (!slug) return
@@ -90,7 +101,10 @@ export default function PostDetail() {
       const found = data as Post | null
       setPost(found)
       setLoading(false)
-      if (found?.category === 'event') await loadSignups(found.id)
+      if (found?.category === 'event') {
+        await loadSignups(found.id)
+        if (found.signup_mode === 'draw') await reloadDraws(found.id)
+      }
       if (isDated(found?.category)) {
         const abs = await loadAbsences(found!.id)
         if (!cancelled) setAbsences(abs.rows)
@@ -101,7 +115,7 @@ export default function PostDetail() {
     return () => {
       cancelled = true
     }
-  }, [slug, loadSignups])
+  }, [slug, loadSignups, reloadDraws])
 
   const html = useMemo(() => (post ? renderBody(post.body) : ''), [post])
   const photoCount = useMemo(() => bodyImages(html).length, [html])
@@ -147,6 +161,13 @@ export default function PostDetail() {
     if (error) setError(error.message)
     await loadSignups(post.id)
     setBusy(false)
+  }
+
+  /** After a draw is run, undone, or alternates moved up. */
+  async function refreshDraw(fresh?: EventDraw) {
+    if (!post) return
+    if (fresh) setRevealId(fresh.id)
+    await Promise.all([loadSignups(post.id), reloadDraws(post.id)])
   }
 
   /** Meetings: decline the date on screen, or take it back. */
@@ -210,17 +231,43 @@ export default function PostDetail() {
   const shownKey = series && shownDate ? dayKey(shownDate) : null
 
   const dateRows = series ? signups.filter((s) => s.occurs_on === shownKey) : signups
-  const dateGoing = dateRows.length
-  const dateMine = dateRows.some((s) => s.user_id === profile?.id)
+  const counts = tally(dateRows)
+  const dateGoing = counts.going
+  const myRow = dateRows.find((s) => s.user_id === profile?.id)
+  const dateMine = Boolean(myRow)
+
+  // ---- random draw (014) --------------------------------------------
+  // Before the draw the bar measures the pool; after it, the spots.
+  const drawMode = isDraw(post)
+  const draw = drawMode ? liveDraw(draws, post.id, shownKey) : null
+  const pastDraws = drawMode ? voidedDraws(draws, post.id, shownKey) : []
+  const preDraw = drawMode && !draw
+  const pool = poolSize(post)
+  const poolFilled = counts.going + counts.entered
+  const alternates = dateRows
+    .filter((s) => s.status === 'waitlist')
+    .sort((a, b) => (a.draw_rank ?? 1e9) - (b.draw_rank ?? 1e9))
+  const myAlt = myRow?.status === 'waitlist' ? alternates.findIndex((s) => s.id === myRow.id) + 1 : 0
+  const revealing = Boolean(draw && revealId === draw.id)
   const dateAbsences = absencesOn(post, absences, shownDate)
   const myAbsence = dateAbsences.find((a) => a.user_id === profile?.id)
   const absentHref = `/absent?event=${post.slug}${shownKey ? `&date=${shownKey}` : ''}`
 
   // Capacity is per date for a series: twenty spots means twenty at each
   // session, not twenty people spread across the term.
-  const dateFull = Boolean(post.capacity && dateGoing >= post.capacity)
+  // A drawn event is never "full" to join: past capacity you join the
+  // waitlist. Before the draw, the pool is what fills up.
+  const dateFull = preDraw
+    ? poolFilled >= pool
+    : drawMode
+      ? false
+      : Boolean(post.capacity && dateGoing >= post.capacity)
   const spotsLeft = post.capacity ? Math.max(0, post.capacity - dateGoing) : null
-  const pct = post.capacity ? Math.min(100, (dateGoing / post.capacity) * 100) : 0
+  const pct = preDraw
+    ? Math.min(100, (poolFilled / pool) * 100)
+    : post.capacity
+      ? Math.min(100, (dateGoing / post.capacity) * 100)
+      : 0
 
   // Three independent reasons a member can't join, each with its own message —
   // "closed" for all of them is what made this confusing to debug.
@@ -231,7 +278,13 @@ export default function PostDetail() {
   const rsvpLabel = busy
     ? 'Saving…'
     : dateMine
-      ? 'Cancel my spot'
+      ? myRow?.status === 'entered'
+        ? 'Leave the draw'
+        : myRow?.status === 'waitlist'
+          ? 'Leave the waitlist'
+          : drawMode
+            ? 'Give up my spot'
+            : 'Cancel my spot'
       : ended
         ? series
           ? 'This date has passed'
@@ -239,10 +292,18 @@ export default function PostDetail() {
         : closed
           ? 'Sign-ups are closed'
           : dateFull
-            ? series
-              ? 'This date is full'
-              : 'Event is full'
-            : "I'm going"
+            ? preDraw
+              ? 'The draw is full'
+              : series
+                ? 'This date is full'
+                : 'Event is full'
+            : preDraw
+              ? 'Enter the draw'
+              : drawMode
+                ? spotsLeft
+                  ? 'Take an open spot'
+                  : 'Join the waitlist'
+                : "I'm going"
 
   // The "I can't go" card. A series cancels just the emailed date.
   const cantGoKey = series ? cantGoDate : null
@@ -255,6 +316,50 @@ export default function PostDetail() {
     await toggleRsvp(cantGoKey)
     setCancelledFromEmail(true)
   }
+
+  /** One person on the roster. `order` staggers the reveal right after a draw. */
+  const chip = (s: EventSignup, order?: number, tag?: string) => (
+    <li
+      key={s.id}
+      style={revealing && order !== undefined ? { animationDelay: `${order * 220}ms` } : undefined}
+      className={`${revealing && order !== undefined ? 'rise ' : ''}flex items-center rounded-full border border-[var(--line)] bg-[var(--card)] text-sm transition hover:border-navy-300`}
+    >
+      <Link
+        to={`/members/${s.user_id}`}
+        className={`flex items-center gap-2 py-1 pl-1 ${isAdmin ? 'pr-1.5' : 'pr-3'}`}
+        title={s.added_by ? 'Added by an officer' : undefined}
+      >
+        <Avatar
+          name={s.profile?.full_name ?? '?'}
+          url={s.profile?.avatar_url}
+          size={24}
+        />
+        {s.profile?.full_name ?? 'Member'}
+        {s.user_id === profile?.id && (
+          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            you
+          </span>
+        )}
+        {tag && (
+          <span className="text-[10px] font-semibold uppercase tracking-wide muted">{tag}</span>
+        )}
+        {isAdmin && s.added_by && (
+          <span className="text-[10px] font-semibold uppercase tracking-wide muted">added</span>
+        )}
+      </Link>
+      {isAdmin && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void officerRemove(s.user_id, s.profile?.full_name ?? 'this member', shownKey)}
+          aria-label={`Remove ${s.profile?.full_name ?? 'member'}`}
+          className="mr-1 grid size-6 place-items-center rounded-full muted transition hover:bg-red-500/10 hover:text-red-600"
+        >
+          ×
+        </button>
+      )}
+    </li>
+  )
 
   return (
     <article className="rise mx-auto max-w-3xl">
@@ -429,10 +534,18 @@ export default function PostDetail() {
                     <span className="muted"> across {dates.length} dates</span>
                   </>
                 ) : (
+                  preDraw ? (
+                    <>
+                      {poolFilled} of {pool} entered
+                      <span className="block text-sm font-normal muted">🎲 {post.capacity} spots, drawn at random</span>
+                    </>
+                  ) : (
                   <>
                     {dateGoing}
                     {post.capacity ? ` of ${post.capacity} spots` : ' members'}
+                    {drawMode && <span className="block text-sm font-normal muted">🎲 Drawn at random</span>}
                   </>
+                  )
                 )}
               </dd>
             </div>
@@ -565,9 +678,23 @@ export default function PostDetail() {
             <>
             {/* How full this date is — the nudge to sign up. */}
             <div className={series ? 'mt-3' : ''}>
+              {preDraw ? (
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-medium">
+                  🎲 {poolFilled} {poolFilled === 1 ? 'person' : 'people'} in the draw
+                </span>
+                <span className={dateFull ? 'muted' : 'font-semibold text-gold-600 dark:text-gold-300'}>
+                  {poolFilled} of {pool} entries
+                  {dateFull ? ' · full' : ` · ${post.capacity} will be picked`}
+                </span>
+              </div>
+              ) : (
               <div className="flex items-center justify-between text-sm">
                 <span className="font-medium">
                   {dateGoing} {dateGoing === 1 ? 'member' : 'members'} going
+                  {drawMode && alternates.length > 0 && (
+                    <span className="font-normal muted"> · {alternates.length} waiting</span>
+                  )}
                 </span>
                 {spotsLeft !== null && (
                   <span
@@ -580,6 +707,7 @@ export default function PostDetail() {
                   </span>
                 )}
               </div>
+              )}
               {post.capacity ? (
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
                   <div
@@ -631,9 +759,28 @@ export default function PostDetail() {
                   {myAbsence.arrives ? ` (${myAbsence.arrives})` : ''} ·{' '}
                   <Link to={absentHref} className="font-semibold underline">Change</Link>
                 </span>
+              ) : myRow?.status === 'entered' ? (
+                <span className="text-sm muted">
+                  You’re in the draw. {post.capacity} {post.capacity === 1 ? 'person' : 'people'} will be picked at
+                  random; your result shows here and comes by email.
+                </span>
+              ) : myRow?.status === 'waitlist' ? (
+                <span className="text-sm muted">
+                  {myAlt > 0 ? (
+                    <>You’re <b className="text-[var(--ink)]">alternate #{myAlt}</b>. </>
+                  ) : (
+                    <>You’re on the waitlist. </>
+                  )}
+                  If a spot opens, you move up automatically and we’ll email you.
+                </span>
               ) : dateMine ? (
                 <span className="text-sm text-emerald-700 dark:text-emerald-300">
-                  You’re signed up. See you there.{' '}
+                  {drawMode && myRow?.draw_rank != null
+                    ? myRow.promoted_at
+                      ? 'A spot opened up and it’s yours! 🎉 '
+                      : 'You were picked! 🎉 '
+                    : 'You’re signed up. '}
+                  See you there.{' '}
                   {!ended && (
                     <Link to={absentHref} className="muted underline">Can’t make it?</Link>
                   )}
@@ -653,10 +800,26 @@ export default function PostDetail() {
               )}
             </div>
 
+            {/* Officers: run the draw for the date on screen. */}
+            {isAdmin && preDraw && !ended && (
+              <DrawControls
+                postId={post.id}
+                occursOn={shownKey}
+                capacity={post.capacity!}
+                rows={dateRows}
+                dateLabel={
+                  series && shownDate
+                    ? shownDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+                    : null
+                }
+                onDrawn={(d) => void refreshDraw(d)}
+              />
+            )}
+
             {/* Exactly who is coming on the date above. */}
             <div className="mt-5 border-t border-[var(--line)] pt-4">
               <p className="label">
-                Who’s coming
+                {preDraw ? 'In the draw' : drawMode ? 'Got a spot' : 'Who’s coming'}
                 {series && shownDate && (
                   <span className="normal-case tracking-normal">
                     {' '}
@@ -664,50 +827,34 @@ export default function PostDetail() {
                   </span>
                 )}
               </p>
-              {dateRows.length === 0 ? (
+              {drawMode && !preDraw ? (
+                <>
+                  {counts.going === 0 ? (
+                    <p className="mt-2 text-sm muted">Nobody has a spot yet.</p>
+                  ) : (
+                    <ul className="mt-3 flex flex-wrap gap-2">
+                      {dateRows
+                        .filter((s) => s.status === 'going')
+                        .sort((a, b) => (a.draw_rank ?? 1e9) - (b.draw_rank ?? 1e9))
+                        .map((s, i) => chip(s, i, s.promoted_at ? 'moved up' : undefined))}
+                    </ul>
+                  )}
+                  {alternates.length > 0 && (
+                    <>
+                      <p className="label mt-5">Alternates, in order</p>
+                      <ol className="mt-3 flex flex-wrap gap-2">
+                        {alternates.map((s, i) => chip(s, counts.going + i, `#${i + 1}`))}
+                      </ol>
+                    </>
+                  )}
+                </>
+              ) : dateRows.length === 0 ? (
                 <p className="mt-2 text-sm muted">
                   Nobody yet{canJoin ? ' — be the first.' : '.'}
                 </p>
               ) : (
                 <ul className="mt-3 flex flex-wrap gap-2">
-                  {dateRows.map((s) => (
-                    <li
-                      key={s.id}
-                      className="flex items-center rounded-full border border-[var(--line)] bg-[var(--card)] text-sm transition hover:border-navy-300"
-                    >
-                      <Link
-                        to={`/members/${s.user_id}`}
-                        className={`flex items-center gap-2 py-1 pl-1 ${isAdmin ? 'pr-1.5' : 'pr-3'}`}
-                        title={s.added_by ? 'Added by an officer' : undefined}
-                      >
-                        <Avatar
-                          name={s.profile?.full_name ?? '?'}
-                          url={s.profile?.avatar_url}
-                          size={24}
-                        />
-                        {s.profile?.full_name ?? 'Member'}
-                        {s.user_id === profile?.id && (
-                          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                            you
-                          </span>
-                        )}
-                        {isAdmin && s.added_by && (
-                          <span className="text-[10px] font-semibold uppercase tracking-wide muted">added</span>
-                        )}
-                      </Link>
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void officerRemove(s.user_id, s.profile?.full_name ?? 'this member', shownKey)}
-                          aria-label={`Remove ${s.profile?.full_name ?? 'member'}`}
-                          className="mr-1 grid size-6 place-items-center rounded-full muted transition hover:bg-red-500/10 hover:text-red-600"
-                        >
-                          ×
-                        </button>
-                      )}
-                    </li>
-                  ))}
+                  {dateRows.map((s) => chip(s, undefined, preDraw && s.status === 'going' ? 'spot held' : undefined))}
                 </ul>
               )}
 
@@ -718,6 +865,17 @@ export default function PostDetail() {
                   exclude={new Set(dateRows.map((s) => s.user_id))}
                   disabled={busy}
                   onPick={(id) => void officerAdd(id, shownKey)}
+                />
+              )}
+
+              {drawMode && (
+                <DrawRecord
+                  draw={draw}
+                  voided={pastDraws}
+                  isAdmin={isAdmin}
+                  openSpots={spotsLeft ?? 0}
+                  waiting={alternates.filter((s) => s.draw_rank != null).length}
+                  onChanged={() => void refreshDraw()}
                 />
               )}
             </div>

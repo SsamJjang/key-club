@@ -49,7 +49,7 @@ function sendOnTrackReport() {
     htmlBody: report.html,
     body: report.text,
     name: 'Key Club Hour Tracker',
-    attachments: [report.pdf],
+    attachments: [report.pdf, report.xlsx, report.csv],
   });
   Logger.log('Sent "%s" (%s members) to %s', report.title, report.count, to.join(', '));
 }
@@ -187,7 +187,7 @@ function buildOnTrackReport_() {
     '<div style="font-size:12px;color:#555555;margin:0 0 14px;">' + rows.length + ' active members</div>' +
     table + '</div>';
 
-  var pdf = otSheetPdf_(rows, title);
+  var files = otSheetFiles_(rows, title);
 
   var text = OT_COLUMNS.join(' | ') + '\n' + rows.map(function (r) {
     var tier = OT_TIERS[r.tier] || { label: r.tier };
@@ -196,7 +196,30 @@ function buildOnTrackReport_() {
       otEvents_(r).join('; '), r.email].join(' | ');
   }).join('\n');
 
-  return { title: title, html: html, text: text, pdf: pdf, count: rows.length };
+  return {
+    title: title, html: html, text: text, count: rows.length,
+    pdf: files.pdf, xlsx: files.xlsx, csv: otCsv_(rows, title),
+  };
+}
+
+/**
+ * Plain values only. CSV is just text, so colours and widths can't travel
+ * in it; the .xlsx is the formatted copy. Events stay one per line inside
+ * their cell, which Sheets keeps on import.
+ */
+function otCsv_(rows, title) {
+  var q = function (v) {
+    var s = String(v == null ? '' : v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  var lines = [OT_COLUMNS.map(q).join(',')].concat(rows.map(function (r) {
+    var tier = OT_TIERS[r.tier] || { label: r.tier };
+    return [tier.label, r.full_name, r.grade, otNum_(r.club_hours), otNum_(r.club_hours_still_needed),
+      otNum_(r.total_still_needed), r.times_served, r.last_served_on || 'N/A',
+      otEvents_(r).join('\n'), r.email].map(q).join(',');
+  }));
+  // The BOM makes Excel read it as UTF-8 too, not just Sheets.
+  return Utilities.newBlob('﻿' + lines.join('\r\n'), 'text/csv', title + '.csv');
 }
 
 // ---------------------------------------------------------------------------
@@ -208,7 +231,8 @@ function buildOnTrackReport_() {
 // Column widths in pixels, matching the sheet the report came from.
 var OT_WIDTHS = [130, 120, 55, 80, 160, 165, 95, 90, 230, 230];
 
-function otSheetPdf_(rows, title) {
+/** { pdf, xlsx } from one formatted temp sheet. The .xlsx keeps every format when opened in Sheets. */
+function otSheetFiles_(rows, title) {
   var ss = SpreadsheetApp.create(title);
   var id = ss.getId();
   try {
@@ -259,14 +283,19 @@ function otSheetPdf_(rows, title) {
       '&gridlines=false&printtitle=false&sheetnames=false&pagenum=UNDEFINED' +
       '&fzr=true&top_margin=0.75&bottom_margin=0.75&left_margin=0.5&right_margin=0.5' +
       '&gid=' + sh.getSheetId();
-    var res = UrlFetchApp.fetch(url, {
-      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-      muteHttpExceptions: true,
-    });
+    var auth = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+    var res = UrlFetchApp.fetch(url, auth);
     if (res.getResponseCode() !== 200) {
       throw new Error('PDF export failed (' + res.getResponseCode() + '): ' + res.getContentText().slice(0, 200));
     }
-    return res.getBlob().setName(title + '.pdf');
+    var xres = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + id + '/export?format=xlsx', auth);
+    if (xres.getResponseCode() !== 200) {
+      throw new Error('XLSX export failed (' + xres.getResponseCode() + '): ' + xres.getContentText().slice(0, 200));
+    }
+    return {
+      pdf: res.getBlob().setName(title + '.pdf'),
+      xlsx: xres.getBlob().setName(title + '.xlsx'),
+    };
   } finally {
     // The sheet was only scaffolding.
     DriveApp.getFileById(id).setTrashed(true);
