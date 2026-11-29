@@ -73,7 +73,7 @@ function processDrawEmails() {
       if (testing) {
         if (samples >= DR_TEST_LIMIT) return drFinish_(row.id, 'sent', 'TEST MODE: not emailed (sample limit).');
         testTo.forEach(function (addr) {
-          MailApp.sendEmail(addr, '[TEST → ' + person.full_name + '] ' + mail.subject, mail.text, options);
+          MailApp.sendEmail(addr, '[TEST for ' + person.full_name + '] ' + mail.subject, mail.text, options);
         });
         samples++;
         drFinish_(row.id, 'sent', 'TEST MODE: sample went to ' + testTo.join(', ') + '.');
@@ -197,43 +197,43 @@ function buildDrawEmail_(person, post, row, settings, logo) {
   var copy;
   if (row.kind === 'picked') {
     copy = {
-      subject: 'You’re in: ' + post.title,
-      band: 'YOU GOT A SPOT',
-      hero: 'YOU’RE<br>IN',
-      headline: 'You got a spot!',
-      intro: 'You were picked in the random draw for <b>' + title + '</b>. Here’s everything you need.',
+      subject: 'You have been selected: ' + post.title,
+      band: 'SELECTED',
+      hero: 'SELECTION<br>RESULTS',
+      headline: 'You have been selected',
+      intro: 'You were selected at random for <b>' + title + '</b>. The event details are below.',
       buttons: [
         { label: 'VIEW EVENT', href: link, primary: true },
         { label: 'I CAN’T GO', href: cantGoLink, primary: false },
       ],
-      after: 'Can’t make it after all? Tap <b>I can’t go</b> and your spot goes to the next person in line.',
-      signoff: 'See you there!',
+      after: 'If you can no longer attend, please select <b>I can’t go</b> so the spot can be offered to the next member on the waitlist.',
+      signoff: 'Thank you,',
     };
   } else if (row.kind === 'promoted') {
     copy = {
-      subject: 'A spot opened up. You’re in for ' + post.title,
-      band: 'YOU MOVED UP',
-      hero: 'YOU’RE<br>IN',
-      headline: 'A spot opened up!',
-      intro: 'Someone couldn’t make it, so their spot at <b>' + title + '</b> is now yours.',
+      subject: 'A spot is now available for you: ' + post.title,
+      band: 'SPOT ASSIGNED',
+      hero: 'SELECTION<br>RESULTS',
+      headline: 'A spot has been assigned to you',
+      intro: 'A selected member has withdrawn from <b>' + title + '</b>, and the spot has been assigned to you from the waitlist.',
       buttons: [
         { label: 'VIEW EVENT', href: link, primary: true },
         { label: 'I CAN’T GO', href: cantGoLink, primary: false },
       ],
-      after: 'If you can’t go anymore, tap <b>I can’t go</b> so the spot moves to the next person.',
-      signoff: 'See you there!',
+      after: 'If you are unable to attend, please select <b>I can’t go</b> so the spot can be offered to the next member.',
+      signoff: 'Thank you,',
     };
   } else {
     copy = {
-      subject: post.title + ': you’re alternate #' + n,
-      band: 'ALTERNATE #' + n,
-      hero: 'DRAW<br>RESULTS',
-      headline: 'You’re alternate #' + n,
-      intro: 'The draw for <b>' + title + '</b> is done. The spots went to others this time, but you’re <b>#' +
-        n + '</b> in line.',
+      subject: post.title + ': waitlist position ' + n,
+      band: 'WAITLIST POSITION ' + n,
+      hero: 'SELECTION<br>RESULTS',
+      headline: 'You are number ' + n + ' on the waitlist',
+      intro: 'The random selection for <b>' + title + '</b> has been completed. You were not selected this time, ' +
+        'and you are number <b>' + n + '</b> on the waitlist.',
       buttons: [{ label: 'VIEW EVENT', href: link, primary: true }],
-      after: 'Nothing to do. If someone drops out, you move up automatically and we’ll email you right away.',
-      signoff: 'Thanks for signing up!',
+      after: 'No action is needed. If a spot becomes available, it will be assigned to you automatically and you will be notified by email.',
+      signoff: 'Thank you for signing up,',
     };
   }
 

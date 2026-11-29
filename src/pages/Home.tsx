@@ -71,7 +71,8 @@ export default function Home() {
         // Every event, not just ones starting after now: a weekly series that
         // began last month still has dates coming up.
         supabase.from('posts').select(POST_SELECT).eq('published', true).eq('category', 'event'),
-        supabase.from('event_signups').select('post_id, user_id, occurs_on, status, draw_rank'),
+        // '*' so this still works on a database without 014's draw_rank column.
+        supabase.from('event_signups').select('*'),
         supabase.from('profiles').select('id', { count: 'exact', head: true }),
         supabase.from('member_hours').select('user_id, approved_hours'),
         supabase.from('club_settings').select('hours_goal').maybeSingle(),
@@ -387,9 +388,9 @@ function ServeCard({ item }: { item: Upcoming }) {
         {draw && !drawn ? (
           <>
             <div className="flex justify-between text-xs">
-              <span className="muted">🎲 Random draw · {post.capacity} spots</span>
+              <span className="muted">Random selection · {post.capacity} spots</span>
               <span className="font-semibold text-gold-600 dark:text-gold-300">
-                {entered + going} of {pool} entered
+                {entered + going} of {pool} entries
               </span>
             </div>
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
@@ -402,7 +403,7 @@ function ServeCard({ item }: { item: Upcoming }) {
         ) : post.capacity ? (
           <>
             <div className="flex justify-between text-xs">
-              <span className="muted">{going} going{draw ? ' · drawn' : ''}</span>
+              <span className="muted">{going} going{draw ? ' · selected' : ''}</span>
               <span className="font-semibold text-gold-600 dark:text-gold-300">
                 {spotsLeft} spot{spotsLeft === 1 ? '' : 's'} left
               </span>
@@ -422,7 +423,7 @@ function ServeCard({ item }: { item: Upcoming }) {
           ) : (
             <span />
           )}
-          <span className="font-semibold text-navy-600 group-hover:underline dark:text-navy-200">{draw && !drawn ? 'Enter the draw →' : 'Sign up →'}</span>
+          <span className="font-semibold text-navy-600 group-hover:underline dark:text-navy-200">{draw && !drawn ? 'Submit an entry →' : 'Sign up →'}</span>
         </div>
       </div>
     </Link>

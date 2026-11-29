@@ -279,11 +279,11 @@ export default function PostDetail() {
     ? 'Saving…'
     : dateMine
       ? myRow?.status === 'entered'
-        ? 'Leave the draw'
+        ? 'Withdraw my entry'
         : myRow?.status === 'waitlist'
           ? 'Leave the waitlist'
           : drawMode
-            ? 'Give up my spot'
+            ? 'Release my spot'
             : 'Cancel my spot'
       : ended
         ? series
@@ -293,15 +293,15 @@ export default function PostDetail() {
           ? 'Sign-ups are closed'
           : dateFull
             ? preDraw
-              ? 'The draw is full'
+              ? 'Entries are closed'
               : series
                 ? 'This date is full'
                 : 'Event is full'
             : preDraw
-              ? 'Enter the draw'
+              ? 'Submit an entry'
               : drawMode
                 ? spotsLeft
-                  ? 'Take an open spot'
+                  ? 'Claim an open spot'
                   : 'Join the waitlist'
                 : "I'm going"
 
@@ -536,14 +536,14 @@ export default function PostDetail() {
                 ) : (
                   preDraw ? (
                     <>
-                      {poolFilled} of {pool} entered
-                      <span className="block text-sm font-normal muted">🎲 {post.capacity} spots, drawn at random</span>
+                      {poolFilled} of {pool} entries
+                      <span className="block text-sm font-normal muted">{post.capacity} spots, assigned by random selection</span>
                     </>
                   ) : (
                   <>
                     {dateGoing}
                     {post.capacity ? ` of ${post.capacity} spots` : ' members'}
-                    {drawMode && <span className="block text-sm font-normal muted">🎲 Drawn at random</span>}
+                    {drawMode && <span className="block text-sm font-normal muted">Assigned by random selection</span>}
                   </>
                   )
                 )}
@@ -681,11 +681,11 @@ export default function PostDetail() {
               {preDraw ? (
               <div className="flex items-center justify-between text-sm">
                 <span className="font-medium">
-                  🎲 {poolFilled} {poolFilled === 1 ? 'person' : 'people'} in the draw
+                  {poolFilled} {poolFilled === 1 ? 'entry' : 'entries'} received
                 </span>
                 <span className={dateFull ? 'muted' : 'font-semibold text-gold-600 dark:text-gold-300'}>
-                  {poolFilled} of {pool} entries
-                  {dateFull ? ' · full' : ` · ${post.capacity} will be picked`}
+                  {poolFilled} of {pool}
+                  {dateFull ? ' · entries closed' : ` · ${post.capacity} will be selected`}
                 </span>
               </div>
               ) : (
@@ -693,7 +693,7 @@ export default function PostDetail() {
                 <span className="font-medium">
                   {dateGoing} {dateGoing === 1 ? 'member' : 'members'} going
                   {drawMode && alternates.length > 0 && (
-                    <span className="font-normal muted"> · {alternates.length} waiting</span>
+                    <span className="font-normal muted"> · {alternates.length} on the waitlist</span>
                   )}
                 </span>
                 {spotsLeft !== null && (
@@ -761,24 +761,24 @@ export default function PostDetail() {
                 </span>
               ) : myRow?.status === 'entered' ? (
                 <span className="text-sm muted">
-                  You’re in the draw. {post.capacity} {post.capacity === 1 ? 'person' : 'people'} will be picked at
-                  random; your result shows here and comes by email.
+                  Your entry has been received. {post.capacity} {post.capacity === 1 ? 'member' : 'members'} will be
+                  selected at random. Results will be posted on this page and sent by email.
                 </span>
               ) : myRow?.status === 'waitlist' ? (
                 <span className="text-sm muted">
                   {myAlt > 0 ? (
-                    <>You’re <b className="text-[var(--ink)]">alternate #{myAlt}</b>. </>
+                    <>You are <b className="text-[var(--ink)]">number {myAlt}</b> on the waitlist. </>
                   ) : (
-                    <>You’re on the waitlist. </>
+                    <>You are on the waitlist. </>
                   )}
-                  If a spot opens, you move up automatically and we’ll email you.
+                  If a spot becomes available, it will be assigned to you automatically and you will be notified by email.
                 </span>
               ) : dateMine ? (
                 <span className="text-sm text-emerald-700 dark:text-emerald-300">
                   {drawMode && myRow?.draw_rank != null
                     ? myRow.promoted_at
-                      ? 'A spot opened up and it’s yours! 🎉 '
-                      : 'You were picked! 🎉 '
+                      ? 'A spot became available and has been assigned to you. '
+                      : 'You have been selected for this event. '
                     : 'You’re signed up. '}
                   See you there.{' '}
                   {!ended && (
@@ -819,7 +819,7 @@ export default function PostDetail() {
             {/* Exactly who is coming on the date above. */}
             <div className="mt-5 border-t border-[var(--line)] pt-4">
               <p className="label">
-                {preDraw ? 'In the draw' : drawMode ? 'Got a spot' : 'Who’s coming'}
+                {preDraw ? 'Entrants' : drawMode ? 'Selected' : 'Who’s coming'}
                 {series && shownDate && (
                   <span className="normal-case tracking-normal">
                     {' '}
@@ -830,18 +830,18 @@ export default function PostDetail() {
               {drawMode && !preDraw ? (
                 <>
                   {counts.going === 0 ? (
-                    <p className="mt-2 text-sm muted">Nobody has a spot yet.</p>
+                    <p className="mt-2 text-sm muted">No spots have been assigned.</p>
                   ) : (
                     <ul className="mt-3 flex flex-wrap gap-2">
                       {dateRows
                         .filter((s) => s.status === 'going')
                         .sort((a, b) => (a.draw_rank ?? 1e9) - (b.draw_rank ?? 1e9))
-                        .map((s, i) => chip(s, i, s.promoted_at ? 'moved up' : undefined))}
+                        .map((s, i) => chip(s, i, s.promoted_at ? 'from waitlist' : undefined))}
                     </ul>
                   )}
                   {alternates.length > 0 && (
                     <>
-                      <p className="label mt-5">Alternates, in order</p>
+                      <p className="label mt-5">Waitlist, in order</p>
                       <ol className="mt-3 flex flex-wrap gap-2">
                         {alternates.map((s, i) => chip(s, counts.going + i, `#${i + 1}`))}
                       </ol>
@@ -854,7 +854,7 @@ export default function PostDetail() {
                 </p>
               ) : (
                 <ul className="mt-3 flex flex-wrap gap-2">
-                  {dateRows.map((s) => chip(s, undefined, preDraw && s.status === 'going' ? 'spot held' : undefined))}
+                  {dateRows.map((s) => chip(s, undefined, preDraw && s.status === 'going' ? 'reserved' : undefined))}
                 </ul>
               )}
 

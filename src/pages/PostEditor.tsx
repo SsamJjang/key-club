@@ -67,6 +67,8 @@ export default function PostEditor() {
       audience: params.get('audience') === 'officers' ? ('officers' as Audience) : BLANK.audience,
     }
   })
+  /** The mode as last saved, so switching away from random selection is still sent. */
+  const [savedMode, setSavedMode] = useState<SignupMode>('first_come')
   const [schedule, setSchedule] = useState<ScheduleForm>(() => {
     if (!isNew) return BLANK_SCHEDULE
     const base: ScheduleForm = {
@@ -119,6 +121,7 @@ export default function PostEditor() {
             calendar_label: p.calendar_label ?? '',
             audience: p.audience ?? 'everyone',
           })
+          setSavedMode(p.signup_mode ?? 'first_come')
           setSchedule(fromPost(p))
           setSlugTouched(true)
         }
@@ -159,7 +162,7 @@ export default function PostEditor() {
   async function save(publish?: boolean) {
     const drawing = isEvent && form.signup_mode === 'draw'
     if (drawing && !(Number(form.capacity) > 0)) {
-      setError('A random draw needs a number of spots. Fill in Spots, or switch to first come.')
+      setError('Random selection requires a number of spots. Enter Spots, or switch to first come, first served.')
       return
     }
     if (drawing && form.draw_pool && Number(form.draw_pool) < Number(form.capacity)) {
@@ -194,8 +197,12 @@ export default function PostEditor() {
       hours_tbd: isEvent && form.hours_tbd,
       capacity: isEvent && form.capacity ? Number(form.capacity) : null,
       signup_open: isEvent ? form.signup_open : true,
-      signup_mode: drawing ? 'draw' : 'first_come',
-      draw_pool: drawing && form.draw_pool ? Number(form.draw_pool) : null,
+      ...(drawing || savedMode === 'draw'
+        ? {
+            signup_mode: drawing ? 'draw' : 'first_come',
+            draw_pool: drawing && form.draw_pool ? Number(form.draw_pool) : null,
+          }
+        : {}),
       // Colour is a calendar concern, so it travels with events only.
       color: dated ? form.color : null,
       calendar_label: dated ? form.calendar_label.trim() || null : null,
@@ -440,8 +447,8 @@ export default function PostEditor() {
                   <span className="label">How spots are filled</span>
                   <div className="grid grid-cols-2 gap-2">
                     {([
-                      ['first_come', 'First come', 'Sign up and you’re in.'],
-                      ['draw', 'Random draw', 'People enter, officers draw.'],
+                      ['first_come', 'First come, first served', 'Members are confirmed when they sign up.'],
+                      ['draw', 'Random selection', 'Members enter; officers select at random.'],
                     ] as const).map(([value, title, hint]) => (
                       <label
                         key={value}
@@ -458,7 +465,7 @@ export default function PostEditor() {
                           checked={form.signup_mode === value}
                           onChange={() => setForm({ ...form, signup_mode: value })}
                         />
-                        <span className="block font-semibold">{value === 'draw' ? '🎲 ' : ''}{title}</span>
+                        <span className="block font-semibold">{title}</span>
                         <span className="block text-xs muted">{hint}</span>
                       </label>
                     ))}
@@ -478,9 +485,9 @@ export default function PostEditor() {
                         }
                       />
                       <p className="text-xs muted">
-                        Sign-ups close once this many have entered. When you’re ready, open the event and
-                        click <b>Draw</b>: {form.capacity || 'the'} spots are picked at random, and everyone
-                        else becomes a numbered alternate who moves up automatically if someone drops out.
+                        Entries close once this limit is reached. To assign spots, open the event page and run
+                        the selection. {form.capacity || 'The'} members are chosen at random; the rest are placed
+                        on a ranked waitlist and moved up automatically if a selected member withdraws.
                       </p>
                     </div>
                   )}

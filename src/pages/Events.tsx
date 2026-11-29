@@ -32,7 +32,8 @@ export default function Events() {
         .eq('published', true)
         .in('category', ['event', 'meeting'])
         .order('starts_at', { ascending: true }),
-      supabase.from('event_signups').select('post_id, user_id, occurs_on, status, draw_rank'),
+      // '*' so this still works on a database without 014's draw_rank column.
+      supabase.from('event_signups').select('*'),
       loadAbsences(),
       loadDraws(),
     ])

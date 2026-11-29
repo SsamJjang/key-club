@@ -53,23 +53,23 @@ export function DrawControls({
     <div className="mt-5 rounded-xl border border-dashed border-gold-400/70 bg-gold-400/5 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="label mb-0">Officers · the draw{dateLabel ? ` for ${dateLabel}` : ''}</p>
+          <p className="label mb-0">Officers · random selection{dateLabel ? ` for ${dateLabel}` : ''}</p>
           <p className="mt-1 text-sm">
-            <b>{entered}</b> entered for <b>{spots}</b> {spots === 1 ? 'spot' : 'spots'}
+            <b>{entered}</b> {entered === 1 ? 'entry' : 'entries'} for <b>{spots}</b> {spots === 1 ? 'spot' : 'spots'}
             {held > 0 && (
               <span className="muted">
                 {' '}
-                ({held} of {capacity} already held by officers)
+                ({held} of {capacity} reserved by officers)
               </span>
             )}
             .
           </p>
           <p className="mt-0.5 text-xs muted">
             {entered === 0
-              ? 'Nobody to draw yet.'
+              ? 'No entries yet.'
               : everyone
-                ? 'Everyone who entered fits, so everyone gets in.'
-                : `${spots} picked at random, ${alternates} become numbered alternates.`}
+                ? 'There are enough spots for every entrant. All will be confirmed.'
+                : `${spots} will be selected at random. The remaining ${alternates} will be placed on a ranked waitlist.`}
           </p>
         </div>
 
@@ -80,7 +80,7 @@ export function DrawControls({
             disabled={entered === 0 || busy}
             onClick={() => setArming(true)}
           >
-            🎲 {everyone && entered > 0 ? `Confirm all ${entered}` : `Draw ${spots}`}
+            {everyone && entered > 0 ? `Confirm all ${entered}` : `Select ${spots} at random`}
           </button>
         ) : null}
       </div>
@@ -95,22 +95,23 @@ export function DrawControls({
               onChange={(e) => setNotify(e.target.checked)}
             />
             <span>
-              Email everyone their result
+              Email results to all entrants
               <span className="block text-xs muted">
-                Picked people get “you’re in”, alternates get their number. Results show on this page either way.
+                Selected members receive a confirmation; others receive their waitlist position. Results are posted
+                on this page either way.
               </span>
             </span>
           </label>
           <p className="text-xs muted">
-            The draw happens on the server and is recorded with your name. It can be undone, but members will
-            see that it was redrawn and why.
+            The selection is performed by the server and recorded under your name. It can be reversed, but
+            members will see that it was redone and the reason given.
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-primary py-1.5 text-sm" disabled={busy} onClick={() => void draw()}>
-              {busy ? 'Drawing…' : 'Draw now'}
+              {busy ? 'Selecting…' : 'Run selection'}
             </button>
             <button type="button" className="btn btn-ghost py-1.5 text-sm" disabled={busy} onClick={() => setArming(false)}>
-              Not yet
+              Cancel
             </button>
           </div>
         </div>
@@ -241,42 +242,42 @@ export function DrawRecord({
     <div className="mt-5 space-y-3">
       {voided.map((v) => (
         <p key={v.id} className="rounded-xl bg-[var(--surface-2)] px-4 py-2 text-xs muted">
-          ↺ An earlier draw ({formatDateTime(v.drawn_at)}) was undone by {who(v.voided_by)}
-          {v.void_reason ? `: “${v.void_reason}”` : '.'}
+          A previous selection ({formatDateTime(v.drawn_at)}) was reversed by {who(v.voided_by)}
+          {v.void_reason ? `. Reason: ${v.void_reason}` : '.'}
         </p>
       ))}
 
       {draw && (
         <div className="rounded-xl border border-[var(--line)] px-4 py-3 text-sm">
           <p>
-            🎲 Drawn at random by <b>{who(draw.drawn_by)}</b> · {formatDateTime(draw.drawn_at)}
+            Selected at random by <b>{who(draw.drawn_by)}</b> on {formatDateTime(draw.drawn_at)}
           </p>
           <p className="mt-0.5 text-xs muted">
             {draw.entrants.length} {draw.entrants.length === 1 ? 'entry' : 'entries'} for{' '}
             {draw.capacity - draw.guaranteed} {draw.capacity - draw.guaranteed === 1 ? 'spot' : 'spots'}
-            {draw.guaranteed > 0 && ` (${draw.guaranteed} held by officers beforehand)`}
+            {draw.guaranteed > 0 && ` (${draw.guaranteed} reserved by officers beforehand)`}
             {verified === true && (
-              <span className="ml-1 font-semibold text-emerald-700 dark:text-emerald-300">· ✓ verified in your browser</span>
+              <span className="ml-1 font-semibold text-emerald-700 dark:text-emerald-300">· Verified</span>
             )}
             {verified === false && (
-              <span className="ml-1 font-semibold text-red-600 dark:text-red-300">· ✕ order doesn’t match its seed</span>
+              <span className="ml-1 font-semibold text-red-600 dark:text-red-300">· Verification failed</span>
             )}
           </p>
 
           <details className="mt-2 text-xs">
             <summary className="cursor-pointer font-semibold text-navy-600 dark:text-navy-200">
-              How do I know it was fair?
+              How the selection works
             </summary>
             <div className="mt-2 space-y-2 muted">
               <p>
-                Nobody picks by hand. The server makes a random seed when the officer clicks Draw, then sorts
-                every entrant by <code>sha256(seed + ":" + member id)</code>. Lowest goes first. The first{' '}
-                {draw.picked} got spots; the rest are alternates in that order.
+                No one chooses by hand. When an officer runs the selection, the server generates a random seed
+                and orders every entrant by <code>sha256(seed + ":" + member id)</code>, lowest first. The first{' '}
+                {draw.picked} received spots; the rest form the waitlist in that order.
               </p>
               <p>
-                There is one draw per date. Undoing it is recorded with a name and a reason, and shows above,
-                so it can’t be quietly re-rolled. Your browser just redid the sort from the seed
-                {verified === true ? ' and it matches.' : verified === false ? ' and it does NOT match.' : '.'}
+                Each date can be selected once. Any reversal is recorded with the officer’s name and reason and
+                shown on this page. Your browser has independently recomputed the order from the seed
+                {verified === true ? ', and it matches.' : verified === false ? ', and it does not match.' : '.'}
               </p>
               <p className="break-all">
                 Seed: <code>{draw.seed}</code>
@@ -285,7 +286,7 @@ export function DrawRecord({
                 {draw.entrants.map((id, i) => (
                   <li key={id}>
                     {names[id] ?? 'Member'}
-                    {i < draw.picked ? ' · got a spot' : ` · alternate #${i - draw.picked + 1}`}
+                    {i < draw.picked ? ' · selected' : ` · waitlist ${i - draw.picked + 1}`}
                   </li>
                 ))}
               </ol>
@@ -296,46 +297,46 @@ export function DrawRecord({
             <div className="mt-3 border-t border-[var(--line)] pt-3">
               {emails && (
                 <p className="text-xs muted">
-                  ✉️{' '}
+                  Email:{' '}
                   {!draw.notify
-                    ? 'Results not emailed (you chose not to).'
+                    ? 'results were not emailed.'
                     : [
-                        emails.sent && `${emails.sent} emailed`,
-                        emails.queued && `${emails.queued} on the way (within a minute)`,
+                        emails.sent && `${emails.sent} sent`,
+                        emails.queued && `${emails.queued} pending (sent within a minute)`,
                         emails.failed && `${emails.failed} failed`,
                       ]
                         .filter(Boolean)
-                        .join(' · ') || 'No emails.'}
+                        .join(' · ') || 'none.'}
                 </p>
               )}
 
               <div className="mt-2 flex flex-wrap gap-2">
                 {openSpots > 0 && waiting > 0 && (
                   <button type="button" className="btn btn-primary py-1 text-xs" disabled={busy} onClick={() => void fill()}>
-                    Move up {Math.min(openSpots, waiting)} {Math.min(openSpots, waiting) === 1 ? 'alternate' : 'alternates'}
+                    Fill {Math.min(openSpots, waiting)} open {Math.min(openSpots, waiting) === 1 ? 'spot' : 'spots'} from the waitlist
                   </button>
                 )}
                 {!undoing && (
                   <button type="button" className="btn btn-ghost py-1 text-xs" disabled={busy} onClick={() => setUndoing(true)}>
-                    Undo draw
+                    Reverse selection
                   </button>
                 )}
               </div>
 
               {undoing && (
                 <div className="mt-3 space-y-2">
-                  <label className="label" htmlFor={`undo-${draw.id}`}>Why? Members will see this.</label>
+                  <label className="label" htmlFor={`undo-${draw.id}`}>Reason (visible to members)</label>
                   <input
                     id={`undo-${draw.id}`}
                     className="field"
                     maxLength={500}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="Drew the wrong date by mistake"
+                    placeholder="Selection was run for the wrong date"
                   />
                   <p className="text-xs muted">
-                    Everyone goes back into the draw. Emails already sent can’t be unsent, so tell people if
-                    they were.
+                    All entrants return to the pool. Emails that have already been sent cannot be recalled, so
+                    notify affected members directly.
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -344,10 +345,10 @@ export function DrawRecord({
                       disabled={busy || !reason.trim()}
                       onClick={() => void undo()}
                     >
-                      {busy ? 'Undoing…' : 'Undo the draw'}
+                      {busy ? 'Reversing…' : 'Reverse selection'}
                     </button>
                     <button type="button" className="btn btn-ghost py-1 text-xs" disabled={busy} onClick={() => setUndoing(false)}>
-                      Keep it
+                      Cancel
                     </button>
                   </div>
                 </div>

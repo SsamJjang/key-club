@@ -256,16 +256,16 @@ export default function EventPopover({
           <Row icon="people">
             {preDraw ? (
             <p className="pt-0.5">
-              🎲 Random draw for {event.capacity} spots
-              <span className="muted"> · {entered + going} of {poolSize(event)} entered{series ? ' this date' : ''}</span>
-              {myStatus === 'entered' && <span className="block text-xs muted">You’re in the draw. Results land here and in your inbox.</span>}
+              Random selection for {event.capacity} spots
+              <span className="muted"> · {entered + going} of {poolSize(event)} entries{series ? ' this date' : ''}</span>
+              {myStatus === 'entered' && <span className="block text-xs muted">Entry received. Results will be posted and emailed.</span>}
             </p>
             ) : (
             <p className="pt-0.5">
               {going} going{series ? ' this date' : ''}
-              {drawMode && <span className="muted"> · drawn at random</span>}
-              {myStatus === 'going' && drawMode && <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-300">You got a spot 🎉</span>}
-              {myStatus === 'waitlist' && altNo && <span className="block text-xs muted">You’re alternate #{altNo}. If a spot opens, it’s yours automatically.</span>}
+              {drawMode && <span className="muted"> · selected at random</span>}
+              {myStatus === 'going' && drawMode && <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-300">You have been selected.</span>}
+              {myStatus === 'waitlist' && altNo && <span className="block text-xs muted">Waitlist position {altNo}. Open spots are assigned automatically.</span>}
               {spotsLeft !== null && (
                 <span className="muted">
                   {' · '}
@@ -321,12 +321,12 @@ export default function EventPopover({
             </>
           ) : !canAnswer ? (
             <span className="muted">
-              {status === 'full' ? (preDraw ? 'The draw is full' : 'This event is full') : 'Sign-ups are closed'}
+              {status === 'full' ? (preDraw ? 'Entries are closed' : 'This event is full') : 'Sign-ups are closed'}
             </span>
           ) : (
             <>
               <span className="font-medium">
-                {preDraw ? 'Enter the draw' : myStatus === 'waitlist' ? 'Stay on the waitlist' : 'Going'}
+                {preDraw ? 'Enter' : myStatus === 'waitlist' ? 'Stay on the waitlist' : 'Going'}
                 {series ? ' this date' : ''}?
               </span>
               <div className="flex gap-2">

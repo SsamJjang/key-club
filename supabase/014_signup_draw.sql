@@ -223,22 +223,22 @@ declare
   v_draw       public.event_draws;
 begin
   if not public.is_admin() then
-    raise exception 'Only officers can run a draw.' using errcode = '42501';
+    raise exception 'Only officers can run the selection.' using errcode = '42501';
   end if;
 
   -- Locks the event, so sign-ups and a second click wait for this to finish.
   select * into v_post from public.posts where id = p_post_id for update;
   if not found then raise exception 'That event no longer exists.'; end if;
   if v_post.signup_mode <> 'draw' then
-    raise exception 'This event is first come, first served, not a draw.';
+    raise exception 'This event uses first come, first served sign-ups, not random selection.';
   end if;
 
   v_series := coalesce(array_length(v_post.event_dates, 1), 0) > 1;
   v_key := case when v_series then p_occurs_on else null end;
-  if v_series and v_key is null then raise exception 'Pick which date to draw.'; end if;
+  if v_series and v_key is null then raise exception 'Choose the date to run the selection for.'; end if;
 
   if (public.live_draw(p_post_id, v_key)).id is not null then
-    raise exception 'This % has already been drawn.', case when v_series then 'date' else 'event' end;
+    raise exception 'The selection for this % has already been run.', case when v_series then 'date' else 'event' end;
   end if;
 
   select count(*) into v_guaranteed
@@ -304,14 +304,14 @@ declare
   v_draw public.event_draws;
 begin
   if not public.is_admin() then
-    raise exception 'Only officers can undo a draw.' using errcode = '42501';
+    raise exception 'Only officers can reverse a selection.' using errcode = '42501';
   end if;
   if coalesce(trim(p_reason), '') = '' then
-    raise exception 'Say why the draw is being undone. Members can see the reason.';
+    raise exception 'A reason is required to reverse a selection. Members can see it.';
   end if;
 
   select * into v_draw from public.event_draws where id = p_draw_id and voided_at is null for update;
-  if not found then raise exception 'That draw was already undone.'; end if;
+  if not found then raise exception 'That selection has already been reversed.'; end if;
 
   perform 1 from public.posts where id = v_draw.post_id for update;
 
@@ -328,7 +328,7 @@ begin
      and added_by is null;
 
   update public.draw_emails
-     set status = 'cancelled', detail = 'Draw undone before this was sent.'
+     set status = 'cancelled', detail = 'Selection reversed before this was sent.'
    where post_id = v_draw.post_id and occurs_on is not distinct from v_draw.occurs_on
      and status = 'queued';
 end;
@@ -396,7 +396,7 @@ begin
     end if;
   else
     if v_going + v_entered >= public.draw_pool_size(v_post) then
-      raise exception 'The draw is full. % people have already entered.', public.draw_pool_size(v_post)
+      raise exception 'Entries for this event are closed. The limit of % has been reached.', public.draw_pool_size(v_post)
         using errcode = 'P0001';
     end if;
     new.status := 'entered';

@@ -504,31 +504,33 @@ member and officers, and the standing is visible to the club.
 
 ---
 
-## Update 014 — random draws
+## Update 014: random selection
 
 Run [`supabase/014_signup_draw.sql`](supabase/014_signup_draw.sql). Safe to
-re-run; every existing event stays first come, first served.
+re-run. Existing events stay first come, first served.
 
-For an event more people want than it has room for, pick **🎲 Random draw**
-under *How spots are filled* in the editor. **Spots** is how many get in;
-**Entries accepted** defaults to twice that. Members click **Enter the draw**
-until the pool is full, then an officer opens the event and clicks **Draw**.
+For an event with more interest than spots, set *How spots are filled* to
+**Random selection** in the editor. **Spots** is the number of members who
+will attend; **Entries accepted** defaults to twice that. Members submit an
+entry until the limit is reached. An officer then opens the event page and
+runs the selection.
 
-- **The database picks, not the browser.** One live draw per date. It stores
-  a random seed and the drawn order (`sha256(seed:member id)`, ascending), and
-  every member's browser re-checks it: "✓ verified in your browser".
-- **Undo is public.** It needs a reason, and members see that it was redrawn.
-- **Officer-added people are promised spots.** The draw fills what's left.
-- **Alternates move up on their own.** When someone with a spot cancels, taps
-  "I can't go", or is removed, the next alternate gets the spot and an email.
-  Raising Spots after a draw moves alternates up too.
-- **Results** show on the event page (picked, alternates in order) and are
-  emailed: "You're in", "You're alternate #2", "A spot opened up".
+- **The server selects.** Each date can be selected once. The server stores a
+  random seed and the resulting order (`sha256(seed:member id)`, ascending),
+  and each member's browser recomputes and verifies it.
+- **Reversals are recorded.** Reversing a selection requires a reason, which
+  members can see.
+- **Officer-added members keep reserved spots.** The selection fills the rest.
+- **The waitlist moves automatically.** When a selected member withdraws, uses
+  the "I can't go" link, or is removed, the next member on the waitlist is
+  assigned the spot and notified. Raising Spots after the selection does the
+  same.
+- **Results** are posted on the event page and emailed to entrants.
 
 **Emails:** add [`google-apps-script/EventDraws.gs`](google-apps-script/EventDraws.gs)
-to the Apps Script project and paste the updated `EventReminders.gs`. It has
-no trigger of its own; the reminder trigger's once-a-minute run sends draw
-emails too. Test with `DR_SEND_TO_MEMBERS = false`, then set it to `true`.
+to the Apps Script project and paste the updated `EventReminders.gs`. The
+reminder trigger's once-a-minute run also sends selection results. Test with
+`DR_SEND_TO_MEMBERS = false`, then set it to `true`.
 
 ---
 
