@@ -175,7 +175,7 @@ export default function HoursTab() {
   if (loading) return <Spinner />
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_1fr]">
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <form onSubmit={award} className="card h-fit space-y-4 p-6">
         <h3 className="font-[family-name:var(--font-display)] text-lg font-semibold">
           Log hours for members
@@ -309,7 +309,7 @@ export default function HoursTab() {
         </button>
       </form>
 
-      <section>
+      <section className="min-w-0">
         <h3 className="mb-4 font-[family-name:var(--font-display)] text-lg font-semibold">
           Recently logged
         </h3>
@@ -323,7 +323,7 @@ export default function HoursTab() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{h.profile?.full_name}</p>
                   <p className="truncate text-xs muted">
-                    {formatHours(h.hours)} ·{formatDate(h.served_on)} · {h.description}
+                    {formatHours(h.hours)} · {formatDate(h.served_on)} · {h.description}
                   </p>
                 </div>
                 <button
