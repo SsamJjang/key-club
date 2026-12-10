@@ -41,7 +41,8 @@ export function RemindPanel({
   const series = isRecurring(post)
   const officersOnly = post.audience === 'officers'
 
-  const [occursOn, setOccursOn] = useState(dates[0] ? dayKey(dates[0]) : '')
+  // '' = every date: each person gets one email listing the dates they chose.
+  const [occursOn, setOccursOn] = useState(series && dates.length > 1 ? '' : dates[0] ? dayKey(dates[0]) : '')
   const [audience, setAudience] = useState<Audience>('signed_up')
   const [note, setNote] = useState('')
   const [counts, setCounts] = useState<{ signed: number | null; members: number | null }>({
@@ -53,12 +54,14 @@ export function RemindPanel({
 
   useEffect(() => {
     let live = true
+    // Rows, not a head count: one person signed up for 3 dates is 1 email.
     let signed = supabase
       .from('event_signups')
-      .select('user_id', { count: 'exact', head: true })
+      .select('user_id, occurs_on')
       .eq('post_id', post.id)
       .eq('status', 'going')
     if (series && occursOn) signed = signed.eq('occurs_on', occursOn)
+    const today = dayKey(new Date())
 
     let members = supabase
       .from('members')
@@ -67,7 +70,12 @@ export function RemindPanel({
     if (officersOnly) members = members.in('role', ['officer', 'admin'])
 
     void Promise.all([signed, members]).then(([s, m]) => {
-      if (live) setCounts({ signed: s.count ?? 0, members: m.count ?? 0 })
+      const people = new Set(
+        ((s.data as { user_id: string; occurs_on: string | null }[]) ?? [])
+          .filter((r) => occursOn || !r.occurs_on || r.occurs_on >= today)
+          .map((r) => r.user_id),
+      )
+      if (live) setCounts({ signed: people.size, members: m.count ?? 0 })
     })
     return () => {
       live = false
@@ -123,6 +131,7 @@ export function RemindPanel({
         <div>
           <label className="label">Which date</label>
           <select className="field" value={occursOn} onChange={(e) => setOccursOn(e.target.value)}>
+            <option value="">Every date (each person gets their own dates)</option>
             {dates.map((d) => (
               <option key={dayKey(d)} value={dayKey(d)}>
                 {formatOccurrence(d, post.all_day)}
@@ -135,7 +144,7 @@ export function RemindPanel({
       <div>
         <span className="label">Email</span>
         <div className="flex flex-col gap-2 sm:flex-row">
-          {option('signed_up', series ? 'Signed up for that date' : 'Everyone signed up', counts.signed)}
+          {option('signed_up', series ? (occursOn ? 'Signed up for that date' : 'Signed up for any date') : 'Everyone signed up', counts.signed)}
           {option('members', officersOnly ? 'All officers' : 'All active members', counts.members)}
         </div>
         {audience === 'members' && (

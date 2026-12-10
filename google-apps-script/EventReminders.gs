@@ -190,11 +190,23 @@ function erRecipients_(req, post) {
   var series = (post.event_dates || []).length > 1;
   var signups = erFetch_('/rest/v1/event_signups?select=occurs_on,profile:profiles!user_id(email,full_name)' +
     '&post_id=eq.' + post.id + '&status=eq.going');
+  // "Every date" = a series reminder with no single date picked. Each person
+  // is then emailed once, listing the upcoming dates they signed up for.
+  var allDates = series && !req.occurs_on;
+  var today = Utilities.formatDate(new Date(), ER_TZ, 'yyyy-MM-dd');
   var signed = {};
   signups.forEach(function (s) {
     if (series && req.occurs_on && s.occurs_on !== req.occurs_on) return;
-    if (s.profile && s.profile.email) signed[String(s.profile.email).toLowerCase()] = s.profile;
+    if (allDates && s.occurs_on && s.occurs_on < today) return; // already happened
+    if (!s.profile || !s.profile.email) return;
+    var key = String(s.profile.email).toLowerCase();
+    if (!signed[key]) signed[key] = { profile: s.profile, dates: [] };
+    if (s.occurs_on && signed[key].dates.indexOf(s.occurs_on) < 0) signed[key].dates.push(s.occurs_on);
   });
+  Object.keys(signed).forEach(function (k) { signed[k].dates.sort(); });
+  var upcoming = allDates
+    ? (post.event_dates || []).filter(function (d) { return d >= today; }).sort()
+    : null;
 
   var out = [];
   if (req.audience === 'members') {
@@ -202,12 +214,19 @@ function erRecipients_(req, post) {
     Object.keys(byEmail).forEach(function (email) {
       var m = byEmail[email];
       if (officersOnly && m.role !== 'officer' && m.role !== 'admin') return;
-      out.push({ email: m.email, full_name: m.full_name, signedUp: !!signed[email] });
+      var mine = signed[email];
+      out.push({
+        email: m.email, full_name: m.full_name, signedUp: !!mine,
+        dates: allDates ? (mine ? mine.dates : upcoming) : null,
+      });
     });
   } else {
     Object.keys(signed).forEach(function (email) {
       if (!byEmail[email]) return; // deactivated since signing up
-      out.push({ email: byEmail[email].email, full_name: byEmail[email].full_name, signedUp: true });
+      out.push({
+        email: byEmail[email].email, full_name: byEmail[email].full_name, signedUp: true,
+        dates: allDates ? signed[email].dates : null,
+      });
     });
   }
   out.sort(function (a, b) { return String(a.full_name).localeCompare(String(b.full_name)); });
@@ -433,6 +452,9 @@ function erRow_(label, value, last) {
 
 function buildReminderEmail_(person, post, req, settings, logo) {
   var firstName = String(person.full_name).split(/\s+/)[0];
+  // "Every date" reminder: describe this person's own dates, not just the first.
+  var mine = person.dates && person.dates.length ? person.dates : null;
+  if (mine) req = Object.assign({}, req, { occurs_on: mine[0] });
   var when = erWhen_(post, req);
   var signedUp = person.signedUp;
   var link = settings.site_url ? settings.site_url.replace(/\/$/, '') + '/post/' + post.slug : null;
@@ -465,7 +487,9 @@ function buildReminderEmail_(person, post, req, settings, logo) {
 
   var details = [
     ['EVENT', post.title],
-    ['DATE', when.long.charAt(0).toUpperCase() + when.long.slice(1)],
+    mine && mine.length > 1
+      ? ['DATES', mine.map(erShortDate_).join(' · ')]
+      : ['DATE', when.long.charAt(0).toUpperCase() + when.long.slice(1)],
     ['TIME', when.timeTile],
   ];
   if (post.location) details.push(['WHERE', post.location]);
