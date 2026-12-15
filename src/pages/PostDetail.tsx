@@ -3,9 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import type { EventAbsence, EventDraw, EventSignup, Post } from '../lib/types'
-import { isDraw, liveDraw, loadDraws, poolSize, tally, voidedDraws } from '../lib/draw'
+import { isDraw, liveDraw, loadDraws, poolSize, tally } from '../lib/draw'
 import { DrawControls, DrawRecord } from '../components/DrawPanel'
-import { AUDIENCE_LABEL, isDated } from '../lib/types'
+import { AUDIENCE_LABEL, CATEGORY_LABEL, isDated } from '../lib/types'
 import { KIND_LABEL, absencesOn, loadAbsences, toggleDecline } from '../lib/absence'
 import AbsenceList from '../components/AbsenceList'
 import {
@@ -37,7 +37,7 @@ import CoverImage from '../components/CoverImage'
 import RichBody from '../components/media/RichBody'
 import Lightbox from '../components/media/Lightbox'
 import { bodyImages, splitFocus } from '../lib/gallery'
-import { Avatar, CategoryBadge, EmptyState, Notice, Spinner } from '../components/ui'
+import { Avatar, EmptyState, Notice, Spinner } from '../components/ui'
 import { colorLabel, colorOf } from '../lib/eventColors'
 
 export default function PostDetail() {
@@ -242,7 +242,6 @@ export default function PostDetail() {
   // Before the draw the bar measures the pool; after it, the spots.
   const drawMode = isDraw(post)
   const draw = drawMode ? liveDraw(draws, post.id, shownKey) : null
-  const pastDraws = drawMode ? voidedDraws(draws, post.id, shownKey) : []
   const preDraw = drawMode && !draw
   const pool = poolSize(post)
   const poolFilled = counts.going + counts.entered
@@ -478,26 +477,17 @@ export default function PostDetail() {
           </span>
         ) : myRow?.status === 'entered' ? (
           <span className="text-sm muted">
-            Your entry has been received. {post.capacity} {post.capacity === 1 ? 'member' : 'members'} will be
-            selected at random. Results will be posted on this page and sent by email.
+            Entered. {post.capacity} will be picked at random.
           </span>
         ) : myRow?.status === 'waitlist' ? (
           <span className="text-sm muted">
-            {myAlt > 0 ? (
-              <>You are <b className="text-[var(--ink)]">number {myAlt}</b> on the waitlist. </>
-            ) : (
-              <>You are on the waitlist. </>
-            )}
-            If a spot becomes available, it will be assigned to you automatically and you will be notified by email.
+            {myAlt > 0 ? <>Waitlist <b className="text-[var(--ink)]">#{myAlt}</b></> : 'On the waitlist'}
           </span>
         ) : dateMine ? (
           <span className="text-sm text-emerald-700 dark:text-emerald-300">
             {drawMode && myRow?.draw_rank != null
-              ? myRow.promoted_at
-                ? 'A spot became available and has been assigned to you. '
-                : 'You have been selected for this event. '
+              ? 'You’re in. '
               : 'You’re signed up. '}
-            See you there.{' '}
             {!ended && (
               <Link to={absentHref} className="muted underline">Can’t make it?</Link>
             )}
@@ -584,7 +574,6 @@ export default function PostDetail() {
         {drawMode && (
           <DrawRecord
             draw={draw}
-            voided={pastDraws}
             isAdmin={isAdmin}
             openSpots={spotsLeft ?? 0}
             waiting={alternates.filter((s) => s.draw_rank != null).length}
@@ -608,8 +597,8 @@ export default function PostDetail() {
 
   return (
     <article className="rise mx-auto max-w-3xl">
-      <Link to={meeting ? '/events' : '/news'} className="text-sm font-semibold muted hover:underline">
-        ← Back to the {meeting ? 'calendar' : 'feed'}
+      <Link to={meeting ? '/events' : '/news'} className="text-sm muted hover:text-[var(--ink)]">
+        ← {meeting ? 'Calendar' : 'News'}
       </Link>
 
       {cantGo && post.category === 'event' && (
@@ -649,62 +638,55 @@ export default function PostDetail() {
         </div>
       )}
 
-      <header className="mt-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <CategoryBadge category={post.category} />
-          {/* The calendar colour, echoed here so an officer can confirm what
-              they set without going back to the grid to hunt for the chip. */}
+      <header className="mt-10">
+        <p className="text-xs font-medium uppercase tracking-[0.14em] muted">
+          {CATEGORY_LABEL[post.category]}
           {post.category === 'event' && (post.color || post.calendar_label) && (
-            <span
-              data-ec={colorOf(post)}
-              className="ec-soft inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
-            >
-              <span className="ec-dot size-2 rounded-full" aria-hidden />
-              {post.calendar_label?.trim() || colorLabel(colorOf(post))}
-            </span>
-          )}
-          {post.pinned && (
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-gold-500 dark:text-gold-300">
-              📌 Pinned
-            </span>
+            <>
+              <span className="mx-2 opacity-50">/</span>
+              <span data-ec={colorOf(post)} style={{ color: 'var(--ec)' }}>
+                {post.calendar_label?.trim() || colorLabel(colorOf(post))}
+              </span>
+            </>
           )}
           {!post.published && (
-            <span className="rounded-full border border-dashed border-[var(--line)] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide muted">
-              Draft — only officers can see this
-            </span>
+            <>
+              <span className="mx-2 opacity-50">/</span>
+              <span className="text-gold-600 dark:text-gold-300">Draft</span>
+            </>
           )}
-        </div>
+        </p>
 
-        <h1 className="mt-4 font-[family-name:var(--font-display)] text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
           {post.title}
         </h1>
 
-        {post.summary && <p className="mt-3 text-lg muted">{post.summary}</p>}
+        {post.summary && <p className="mt-4 max-w-2xl text-lg leading-relaxed muted">{post.summary}</p>}
 
-        <div className="mt-6 flex flex-wrap items-center gap-3 text-sm muted">
+        <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--line)] pt-4 text-sm muted">
           {post.author && (
-            <Link to={`/members/${post.author.id}`} className="flex items-center gap-2 hover:underline">
-              <Avatar name={post.author.full_name} url={post.author.avatar_url} size={28} />
-              <span className="font-medium text-[var(--ink)]">{post.author.full_name}</span>
+            <Link to={`/members/${post.author.id}`} className="flex items-center gap-2 text-[var(--ink)] hover:underline">
+              <Avatar name={post.author.full_name} url={post.author.avatar_url} size={22} />
+              {post.author.full_name}
             </Link>
           )}
-          <span aria-hidden>·</span>
           <time dateTime={post.created_at}>{formatDate(post.created_at)}</time>
           {photoCount > 1 && (
-            <>
-              <span aria-hidden>·</span>
-              <a href="#photos" onClick={(e) => { e.preventDefault(); document.getElementById('photos')?.scrollIntoView({ behavior: 'smooth' }) }} className="font-semibold text-navy-600 hover:underline dark:text-navy-200">
-                📷 {photoCount} photos
-              </a>
-            </>
+            <a
+              href="#photos"
+              onClick={(e) => {
+                e.preventDefault()
+                document.getElementById('photos')?.scrollIntoView({ behavior: 'smooth' })
+              }}
+              className="hover:text-[var(--ink)] hover:underline"
+            >
+              {photoCount} photos
+            </a>
           )}
           {isAdmin && (
-            <>
-              <span aria-hidden>·</span>
-              <Link to={`/admin/posts/${post.id}`} className="font-semibold text-navy-600 hover:underline dark:text-navy-200">
-                Edit
-              </Link>
-            </>
+            <Link to={`/admin/posts/${post.id}`} className="ml-auto hover:text-[var(--ink)] hover:underline">
+              Edit
+            </Link>
           )}
         </div>
       </header>
@@ -862,7 +844,11 @@ export default function PostDetail() {
 
                   return (
                     <li key={key} className={done && !active ? 'opacity-55' : ''}>
-                      <div className="flex items-center gap-3 py-2.5">
+                      <div
+                        className={`-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 ${
+                          active ? 'bg-[var(--surface)]' : ''
+                        }`}
+                      >
                         <button
                           type="button"
                           aria-expanded={active}
@@ -894,20 +880,31 @@ export default function PostDetail() {
                             </button>
                           ) : mine ? (
                             <span className="text-emerald-700 dark:text-emerald-300">
-                              {mine.status === 'entered' ? 'Entered' : mine.status === 'waitlist' ? 'Waitlist' : '✓ Going'}
+                              {mine.status === 'entered' ? 'Entered' : mine.status === 'waitlist' ? 'Waitlist' : 'Going'}
                             </span>
                           ) : declined ? (
-                            <span className="muted">✕ Not coming</span>
+                            <span className="muted">Not coming</span>
                           ) : full && !done && !meeting ? (
                             <span className="muted">Full</span>
                           ) : null}
                         </span>
                       </div>
-                      {active && <div className="mb-3 rounded-xl bg-[var(--surface)] p-4">{panel}</div>}
                     </li>
                   )
                 })}
               </ul>
+
+              {shownDate && (
+                <div className="mt-5 rounded-xl bg-[var(--surface)] p-5">
+                  <p className="mb-3 font-[family-name:var(--font-display)] text-lg font-semibold">
+                    {shownDate.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+                    <span className="ml-2 text-sm font-normal muted">
+                      {formatTimeRange(post, shownDate) || 'Time TBA'}
+                    </span>
+                  </p>
+                  {panel}
+                </div>
+              )}
             </div>
           ) : (
             <div className="mt-6">{panel}</div>
