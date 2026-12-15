@@ -140,7 +140,7 @@ export default function EventPopover({
   const clock = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   const timeLine = instance.allDay
     ? null
-    : event.ends_at
+    : instance.hasEnd
       ? `${clock(start)} – ${clock(instance.end)}`
       : clock(start)
 

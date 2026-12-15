@@ -52,6 +52,7 @@ export default function EventSchedule({
 }) {
   const [newDate, setNewDate] = useState('')
   const [showAll, setShowAll] = useState(false)
+  const [perDate, setPerDate] = useState(() => Object.keys(value.times).length > 0)
 
   const dates = useMemo(() => generateDates(value), [value])
   const note = useMemo(
@@ -108,6 +109,17 @@ export default function EventSchedule({
   }
 
   const shown = showAll ? dates : dates.slice(0, 8)
+  const canPerDate = dates.length > 1 && Boolean(value.start_time)
+
+  function timeOf(key: string): [string, string] {
+    return value.times[key] ?? [value.start_time, value.end_time]
+  }
+
+  function setTime(key: string, which: 0 | 1, clock: string) {
+    const next = [...timeOf(key)] as [string, string]
+    next[which] = clock
+    set({ times: { ...value.times, [key]: next } })
+  }
 
   return (
     <div className="space-y-4">
@@ -367,14 +379,59 @@ export default function EventSchedule({
           is only trustworthy if you can see the dates it produced. */}
       {dates.length > 1 && (
         <div className="rounded-lg bg-[var(--surface)] p-3">
-          <p className="text-sm font-medium">
-            {note} <span className="muted">· {dates.length} dates</span>
-          </p>
-          <ul className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-xs muted">
-            {shown.map((key) => (
-              <li key={key}>{longDate(key)}</li>
-            ))}
-          </ul>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium">
+              {note} <span className="muted">· {dates.length} dates</span>
+            </p>
+            {canPerDate && (
+              <label className="flex items-center gap-1.5 text-xs font-medium">
+                <input
+                  type="checkbox"
+                  className="size-3.5"
+                  checked={perDate}
+                  onChange={(e) => {
+                    setPerDate(e.target.checked)
+                    if (!e.target.checked) set({ times: {} })
+                  }}
+                />
+                Times vary by date
+              </label>
+            )}
+          </div>
+          {canPerDate && perDate ? (
+            <ul className="mt-2 space-y-1.5">
+              {shown.map((key) => {
+                const [start, end] = timeOf(key)
+                const own = Boolean(value.times[key]) && (start !== value.start_time || end !== value.end_time)
+                return (
+                  <li key={key} className="flex items-center gap-2 text-xs">
+                    <span className={`w-24 shrink-0 ${own ? 'font-semibold' : 'muted'}`}>{longDate(key)}</span>
+                    <input
+                      type="time"
+                      aria-label={`${longDate(key)} start`}
+                      className="field w-auto px-2 py-1 text-xs"
+                      value={start}
+                      onChange={(e) => setTime(key, 0, e.target.value)}
+                    />
+                    <span className="muted">–</span>
+                    <input
+                      type="time"
+                      aria-label={`${longDate(key)} end`}
+                      className="field w-auto px-2 py-1 text-xs"
+                      value={end}
+                      onChange={(e) => setTime(key, 1, e.target.value)}
+                    />
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <ul className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-xs muted">
+              {shown.map((key) => (
+                <li key={key}>{longDate(key)}</li>
+              ))}
+            </ul>
+          )}
           {dates.length > shown.length && (
             <button
               type="button"

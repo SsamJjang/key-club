@@ -248,7 +248,7 @@ export default function TimeGrid({
                   const span = left + width >= 0.999 ? width : Math.min(1 - left, width * 1.7)
                   const short = px < 40
                   const end =
-                    instance.event.ends_at && sameDay(instance.start, instance.end)
+                    instance.hasEnd && sameDay(instance.start, instance.end)
                       ? ` – ${shortTime(instance.end)}`
                       : ''
                   return (

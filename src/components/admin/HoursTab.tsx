@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
-import type { HoursEntry, Post, Profile } from '../../lib/types'
+import type { HoursEntry, HoursKind, Post, Profile } from '../../lib/types'
 import { dayKey, formatDate, formatHours, isRecurring, occurrences } from '../../lib/format'
 import type { SignupRow } from '../../lib/rsvp'
-import { Avatar, EmptyState, Notice, Spinner } from '../ui'
+import { Avatar, Notice, Spinner } from '../ui'
 import HoursInput from '../HoursInput'
+import HoursLog from './HoursLog'
 
 /**
  * Officers enter hours on members' behalf — members cannot submit their own.
- * Awarding for an event pre-selects everyone who signed up.
+ * Awarding for an event pre-selects everyone who signed up. Internal hours
+ * come from club events; external hours are service done elsewhere.
  */
 export default function HoursTab() {
   const { profile } = useAuth()
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [events, setEvents] = useState<Post[]>([])
-  const [recent, setRecent] = useState<HoursEntry[]>([])
+  const [log, setLog] = useState<HoursEntry[]>([])
   const [eventSignups, setEventSignups] = useState<SignupRow[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
@@ -23,6 +25,7 @@ export default function HoursTab() {
   const [query, setQuery] = useState('')
   const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [form, setForm] = useState({
+    kind: 'internal' as HoursKind,
     hours: '',
     description: '',
     served_on: new Date().toISOString().slice(0, 10),
@@ -30,7 +33,7 @@ export default function HoursTab() {
   })
 
   const load = useCallback(async () => {
-    const [profileRes, eventRes, recentRes] = await Promise.all([
+    const [profileRes, eventRes, logRows] = await Promise.all([
       supabase.from('profiles').select('*').order('full_name'),
       supabase
         .from('posts')
@@ -38,15 +41,11 @@ export default function HoursTab() {
         .eq('category', 'event')
         .order('starts_at', { ascending: false })
         .limit(50),
-      supabase
-        .from('hours_log')
-        .select('*, profile:profiles!user_id(id, full_name, avatar_url, grade)')
-        .order('created_at', { ascending: false })
-        .limit(25),
+      loadAllHours(),
     ])
     setProfiles((profileRes.data as Profile[]) ?? [])
     setEvents((eventRes.data as Post[]) ?? [])
-    setRecent((recentRes.data as HoursEntry[]) ?? [])
+    setLog(logRows)
     setLoading(false)
   }, [])
 
@@ -125,11 +124,18 @@ export default function HoursTab() {
     setSaving(true)
     setMsg(null)
 
+    // "External - Beach cleanup" still works as a shorthand.
+    const prefixed = EXTERNAL_PREFIX.test(form.description)
+    const kind: HoursKind = prefixed ? 'external' : form.kind
+    const description = form.description.replace(EXTERNAL_PREFIX, '').trim() || 'External service'
+
     const rows = [...selected].map((userId) => ({
       user_id: userId,
-      post_id: form.post_id || null,
+      post_id: kind === 'external' ? null : form.post_id || null,
+      // Only sent when external, so this works before migration 015 runs.
+      ...(kind === 'external' ? { kind } : {}),
       hours,
-      description: form.description.trim(),
+      description,
       served_on: form.served_on,
       status: 'approved',
       created_by: profile?.id ?? null,
@@ -146,16 +152,10 @@ export default function HoursTab() {
         text: `Logged ${formatHours(hours)} for ${rows.length} member${rows.length === 1 ? '' : 's'}.`,
       })
       setSelected(new Set())
-      setForm({ hours: '', description: '', served_on: form.served_on, post_id: '' })
+      setForm({ kind: form.kind, hours: '', description: '', served_on: form.served_on, post_id: '' })
       await load()
     }
     setSaving(false)
-  }
-
-  async function remove(entry: HoursEntry) {
-    if (!window.confirm(`Delete ${formatHours(entry.hours)} for ${entry.profile?.full_name}?`)) return
-    await supabase.from('hours_log').delete().eq('id', entry.id)
-    await load()
   }
 
   const visible = useMemo(() => {
@@ -183,31 +183,48 @@ export default function HoursTab() {
 
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
 
-        <div>
-          <label className="label">Event (optional — fills everything in)</label>
-          <select
-            className="field"
-            value={form.post_id}
-            onChange={(e) => void pickEvent(e.target.value)}
-          >
-            <option value="">Not tied to a club event</option>
-            {events.map((ev) => (
-              <option key={ev.id} value={ev.id}>
-                {ev.title}
-                {ev.recurrence_note
-                  ? ` — ${ev.recurrence_note}`
-                  : ev.starts_at
-                    ? ` — ${formatDate(ev.starts_at)}`
-                    : ''}
-              </option>
-            ))}
-          </select>
-          <p className="mt-1 text-xs muted">
-            {pickedEvent && isRecurring(pickedEvent)
-              ? 'This event repeats — the members below are the ones who signed up for the date served.'
-              : 'Choosing an event selects everyone who signed up for it.'}
-          </p>
+        <div className="grid grid-cols-2 rounded-xl border border-[var(--line)] p-1" role="radiogroup">
+          {(['internal', 'external'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={form.kind === k}
+              onClick={() => {
+                setForm((f) => ({ ...f, kind: k, post_id: k === 'external' ? '' : f.post_id }))
+                if (k === 'external') setEventSignups([])
+              }}
+              className={`rounded-lg py-1.5 text-sm font-medium transition ${
+                form.kind === k ? 'bg-navy-600 text-white' : 'muted'
+              }`}
+            >
+              {k === 'internal' ? 'Internal' : 'External'}
+            </button>
+          ))}
         </div>
+
+        {form.kind === 'internal' && (
+          <div>
+            <label className="label">Event</label>
+            <select
+              className="field"
+              value={form.post_id}
+              onChange={(e) => void pickEvent(e.target.value)}
+            >
+              <option value="">None</option>
+              {events.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  {ev.title}
+                  {ev.recurrence_note
+                    ? ` — ${ev.recurrence_note}`
+                    : ev.starts_at
+                      ? ` — ${formatDate(ev.starts_at)}`
+                      : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -252,7 +269,7 @@ export default function HoursTab() {
             className="field resize-y"
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
-            placeholder="Sorted donations at the food bank."
+            placeholder={form.kind === 'external' ? 'Where and what' : 'Sorted donations at the food bank.'}
           />
         </div>
 
@@ -309,35 +326,30 @@ export default function HoursTab() {
         </button>
       </form>
 
-      <section className="min-w-0">
-        <h3 className="mb-4 font-[family-name:var(--font-display)] text-lg font-semibold">
-          Recently logged
-        </h3>
-        {recent.length === 0 ? (
-          <EmptyState icon="⏱️" title="No hours logged yet" />
-        ) : (
-          <ul className="space-y-2">
-            {recent.map((h) => (
-              <li key={h.id} className="card flex items-center gap-3 p-4">
-                <Avatar name={h.profile?.full_name ?? '?'} url={h.profile?.avatar_url} size={32} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{h.profile?.full_name}</p>
-                  <p className="truncate text-xs muted">
-                    {formatHours(h.hours)} · {formatDate(h.served_on)} · {h.description}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-danger py-1 text-xs"
-                  onClick={() => void remove(h)}
-                >
-                  Delete
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <HoursLog entries={log} onChanged={load} />
     </div>
   )
+}
+
+const EXTERNAL_PREFIX = /^\s*external\s*[-–—:]\s*/i
+
+/** Every hours row ever logged. PostgREST caps a response, so page through. */
+async function loadAllHours(): Promise<HoursEntry[]> {
+  const PAGE = 1000
+  const all: HoursEntry[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('hours_log')
+      .select(
+        '*, profile:profiles!user_id(id, full_name, avatar_url, grade), post:posts!post_id(id, slug, title)',
+      )
+      .order('served_on', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE - 1)
+    if (error || !data) break
+    all.push(...(data as HoursEntry[]))
+    if (data.length < PAGE) break
+  }
+  return all
 }

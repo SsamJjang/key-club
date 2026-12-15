@@ -44,6 +44,8 @@ export interface ScheduleForm {
   count: number
   /** Every date in a hand-picked series, including the first. */
   custom_dates: string[]
+  /** Dates whose time differs from start_time/end_time: key -> [start, end]. */
+  times: Record<string, [string, string]>
 }
 
 export const BLANK_SCHEDULE: ScheduleForm = {
@@ -59,6 +61,7 @@ export const BLANK_SCHEDULE: ScheduleForm = {
   repeat_until: '',
   count: 10,
   custom_dates: [],
+  times: {},
 }
 
 /** A term's worth of weeks — the default horizon when "every week" is picked. */
@@ -379,6 +382,7 @@ export interface SchedulePayload {
   event_dates: string[] | null
   recurrence_note: string | null
   all_day: boolean
+  event_times: Record<string, [string, string]> | null
 }
 
 /**
@@ -398,6 +402,7 @@ export function toPayload(form: ScheduleForm): SchedulePayload {
       event_dates: null,
       recurrence_note: null,
       all_day: false,
+      event_times: null,
     }
   }
 
@@ -420,7 +425,17 @@ export function toPayload(form: ScheduleForm): SchedulePayload {
     recurrence_note:
       dates.length > 1 ? (form.repeat === 'rule' ? describeRule(form) : describeSchedule(dates)) || null : null,
     all_day: !form.start_time,
+    event_times: dates.length > 1 && form.start_time ? ownTimes(form, dates) : null,
   }
+}
+
+/** The per-date times worth storing: on a date still in the series, and different. */
+function ownTimes(form: ScheduleForm, dates: string[]) {
+  const kept = Object.entries(form.times).filter(
+    ([key, [start, end]]) =>
+      dates.includes(key) && start && (start !== form.start_time || end !== form.end_time),
+  )
+  return kept.length ? Object.fromEntries(kept) : null
 }
 
 /** The columns on `posts` -> form, for editing an existing event. */
@@ -442,5 +457,6 @@ export function fromPost(post: Post): ScheduleForm {
     end_time: post.all_day || !post.ends_at ? '' : clock(new Date(post.ends_at)),
     repeat,
     custom_dates: dates,
+    times: post.all_day ? {} : { ...(post.event_times ?? {}) },
   }
 }

@@ -5,6 +5,8 @@ export type Audience = 'everyone' | 'officers'
 /** first_come: sign up and you're in. draw: enter a pool, officers draw at random. */
 export type SignupMode = 'first_come' | 'draw'
 export type HoursStatus = 'pending' | 'approved' | 'rejected'
+/** internal = a club event; external = service done elsewhere (015). */
+export type HoursKind = 'internal' | 'external'
 
 export interface BoardPosition {
   id: string
@@ -58,6 +60,8 @@ export interface Post {
   ends_at: string | null
   /** Every date in the series, the first included. Null/empty = one occurrence. */
   event_dates: string[] | null
+  /** Per-date [start, end] 'HH:mm' for dates that differ from starts_at/ends_at (015). */
+  event_times?: Record<string, [string, string]> | null
   /** Display-only sentence describing the series, e.g. "Every Wed until Dec 17". */
   recurrence_note: string | null
   /** Date known, time not. starts_at is midnight local; render no time. */
@@ -159,6 +163,8 @@ export interface HoursEntry {
   description: string
   served_on: string
   status: HoursStatus
+  /** Missing before 015 runs — read as internal. */
+  kind?: HoursKind
   review_note: string | null
   reviewed_by: string | null
   created_by: string | null
@@ -203,6 +209,23 @@ export const ROLE_LABEL: Record<Role, string> = {
   member: 'Member',
   officer: 'Officer',
   admin: 'Admin',
+}
+
+export const HOURS_KIND_LABEL: Record<HoursKind, string> = {
+  internal: 'Internal',
+  external: 'External',
+}
+
+/** One row of member_record(): an approved hours entry or a fundraiser. */
+export interface RecordRow {
+  source: 'hours' | 'fundraiser'
+  id: string
+  kind: HoursKind
+  on_date: string
+  hours: number | null
+  what: string
+  post_slug: string | null
+  post_title: string | null
 }
 
 export const CATEGORY_LABEL: Record<Category, string> = {

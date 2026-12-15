@@ -1,4 +1,4 @@
-import { dayKey, fromDayKey, hasEnded, isRecurring, occurrenceEnded, occurrences } from './format'
+import { dayKey, fromDayKey, hasEnded, isRecurring, occurrenceEnded, occurrences, spanOn } from './format'
 import type { SignupRow } from './rsvp'
 import type { EventAbsence, EventDraw, Post } from './types'
 import { isDraw, liveDraw, poolSize, statusOf as rowStatus, tally } from './draw'
@@ -35,6 +35,8 @@ export interface Instance {
   end: Date
   /** True when the day is known but the clock time is not. */
   allDay: boolean
+  /** False when only a start time is known; `end` is then a default length. */
+  hasEnd: boolean
   /** Local YYYY-MM-DD of `start`. */
   key: string
 }
@@ -145,19 +147,23 @@ export function isoWeek(date: Date) {
 // Occurrences -> instances
 // ---------------------------------------------------------------------
 
-function durationMs(event: CalendarEvent) {
-  if (!event.starts_at || !event.ends_at) return DEFAULT_DURATION_MS
-  const span = new Date(event.ends_at).getTime() - new Date(event.starts_at).getTime()
-  return span > 0 ? span : DEFAULT_DURATION_MS
-}
-
 /** Every day this event lands on, as positioned instances. */
 export function instancesOf(event: CalendarEvent): Instance[] {
-  const span = durationMs(event)
   return occurrences(event).map((start) => {
     const key = dayKey(start)
-    const end = event.all_day ? endOfDay(start) : new Date(start.getTime() + span)
-    return { id: `${event.id}:${key}`, event, start, end, allDay: !!event.all_day, key }
+    const span = spanOn(event, start)
+    const end = event.all_day
+      ? endOfDay(start)
+      : new Date(start.getTime() + (span && span > 0 ? span : DEFAULT_DURATION_MS))
+    return {
+      id: `${event.id}:${key}`,
+      event,
+      start,
+      end,
+      allDay: !!event.all_day,
+      hasEnd: Boolean(span && span > 0),
+      key,
+    }
   })
 }
 
@@ -474,7 +480,7 @@ export function formatHour(hour: number) {
 export function instanceTime(instance: Instance) {
   if (instance.allDay) return 'Time TBA'
   const clock = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-  return instance.event.ends_at
+  return instance.hasEnd
     ? `${clock(instance.start)} – ${clock(instance.end)}`
     : clock(instance.start)
 }

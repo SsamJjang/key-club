@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import type { BoardPosition, MemberFundraisers, MemberHours, Post, Profile } from '../lib/types'
-import { formatDate, formatPhone, gradeLabel } from '../lib/format'
+import type { BoardPosition, MemberFundraisers, MemberHours, Profile, RecordRow } from '../lib/types'
+import { formatDate, formatHours, formatPhone, gradeLabel } from '../lib/format'
 import {
   Avatar,
   BoardBadge,
   EmptyState,
   FundraiserStatus,
+  KindTag,
   RoleBadge,
   Spinner,
   Stat,
@@ -18,7 +19,7 @@ export default function MemberProfile() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [hours, setHours] = useState<MemberHours | null>(null)
   const [fundraisers, setFundraisers] = useState<MemberFundraisers | null>(null)
-  const [events, setEvents] = useState<Post[]>([])
+  const [record, setRecord] = useState<RecordRow[]>([])
   const [board, setBoard] = useState<BoardPosition | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -29,7 +30,7 @@ export default function MemberProfile() {
     Promise.all([
       supabase.from('profiles').select('*').eq('id', id).maybeSingle(),
       supabase.from('member_hours').select('*').eq('user_id', id).maybeSingle(),
-      supabase.from('event_signups').select('post:posts!post_id(*)').eq('user_id', id).eq('status', 'going'),
+      supabase.rpc('member_record', { target: id }),
       supabase.from('board_positions').select('*'),
       supabase.from('member_fundraisers').select('*').eq('user_id', id).maybeSingle(),
     ]).then(([p, h, s, b, f]) => {
@@ -41,12 +42,7 @@ export default function MemberProfile() {
       )
       setHours(h.data as MemberHours | null)
       setFundraisers(f.data as MemberFundraisers | null)
-      setEvents(
-        ((s.data as { post: Post | null }[] | null) ?? [])
-          .map((row) => row.post)
-          .filter((post): post is Post => Boolean(post))
-          .sort((a, b) => (b.starts_at ?? '').localeCompare(a.starts_at ?? '')),
-      )
+      setRecord((s.data as RecordRow[] | null) ?? [])
       setLoading(false)
     })
 
@@ -57,6 +53,9 @@ export default function MemberProfile() {
 
   if (loading) return <Spinner />
   if (!profile) return <EmptyState icon="🕳️" title="No such member" />
+
+  const hourRows = record.filter((r) => r.source === 'hours')
+  const fundRows = record.filter((r) => r.source === 'fundraiser')
 
   return (
     <div className="rise mx-auto max-w-3xl">
@@ -91,7 +90,7 @@ export default function MemberProfile() {
 
       <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat value={Number(hours?.approved_hours ?? 0).toFixed(1)} label="Hours served" />
-        <Stat value={events.length} label="Events joined" />
+        <Stat value={fundRows.length} label="Fundraisers" />
         <Stat value={gradeLabel(profile.grade) ?? '—'} label="Grade" />
         <Stat value={profile.graduation_year ?? '—'} label="Grad year" />
       </div>
@@ -124,28 +123,55 @@ export default function MemberProfile() {
         </dl>
       </section>
 
-      <section className="mt-8">
-        <h2 className="mb-3 font-[family-name:var(--font-display)] text-xl font-semibold">
-          Events attended
-        </h2>
-        {events.length === 0 ? (
-          <EmptyState icon="🗓️" title="No events yet" />
-        ) : (
-          <ul className="space-y-2">
-            {events.map((e) => (
-              <li key={e.id}>
-                <Link
-                  to={`/post/${e.slug}`}
-                  className="card flex items-center justify-between gap-4 px-5 py-3 text-sm transition hover:border-navy-300"
-                >
-                  <span className="font-medium">{e.title}</span>
-                  <span className="muted">{formatDate(e.starts_at)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <RecordList
+        title="Service hours"
+        rows={hourRows}
+        empty="No hours logged yet"
+        aside={(r) => formatHours(r.hours)}
+      />
+      <RecordList title="Fundraisers" rows={fundRows} empty="No fundraisers yet" />
     </div>
+  )
+}
+
+function RecordList({
+  title,
+  rows,
+  empty,
+  aside,
+}: {
+  title: string
+  rows: RecordRow[]
+  empty: string
+  aside?: (row: RecordRow) => string
+}) {
+  return (
+    <section className="mt-8">
+      <h2 className="mb-3 font-[family-name:var(--font-display)] text-xl font-semibold">{title}</h2>
+      {rows.length === 0 ? (
+        <p className="text-sm muted">{empty}</p>
+      ) : (
+        <ul className="card divide-y divide-[var(--line)] overflow-hidden">
+          {rows.map((r) => (
+            <li key={r.id} className="flex items-center gap-4 px-5 py-3 text-sm">
+              <span className="w-24 shrink-0 muted">{formatDate(r.on_date)}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">
+                  {r.post_slug ? (
+                    <Link to={`/post/${r.post_slug}`} className="hover:underline">
+                      {r.what}
+                    </Link>
+                  ) : (
+                    r.what
+                  )}
+                </p>
+              </div>
+              {r.kind === 'external' && <KindTag kind="external" />}
+              {aside && <span className="shrink-0 font-semibold tabular-nums">{aside(r)}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

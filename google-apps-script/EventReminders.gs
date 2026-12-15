@@ -385,13 +385,31 @@ function erHours_(value) {
   return h ? hs + ' ' + m + ' min' : m + ' min';
 }
 
+/** 'HH:mm' -> 'h:mm AM'. */
+function erClock_(hhmm) {
+  var parts = String(hhmm).split(':');
+  var h = Number(parts[0]), m = parts[1] || '00';
+  return ((h + 11) % 12 + 1) + ':' + m + ' ' + (h < 12 ? 'AM' : 'PM');
+}
+
 /** Date, time and hours for the occurrence being reminded about. */
 function erWhen_(post, req) {
   var dayIso = req.occurs_on ||
     (post.starts_at ? Utilities.formatDate(new Date(post.starts_at), ER_TZ, 'yyyy-MM-dd') : null);
   var start = '';
   var range = '';
-  if (post.starts_at && !post.all_day) {
+  // A date with its own times (posts.event_times, update 015) uses those.
+  var own = !post.all_day && dayIso && post.event_times && post.event_times[dayIso];
+  if (own && own[0]) {
+    start = erClock_(own[0]);
+    range = start;
+    if (own[1]) {
+      var ownEnd = erClock_(own[1]);
+      range = start.slice(-2) === ownEnd.slice(-2)
+        ? start.slice(0, -3) + ' to ' + ownEnd
+        : start + ' to ' + ownEnd;
+    }
+  } else if (post.starts_at && !post.all_day) {
     start = Utilities.formatDate(new Date(post.starts_at), ER_TZ, 'h:mm a');
     range = start;
     if (post.ends_at) {

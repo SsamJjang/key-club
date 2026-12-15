@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { initials } from '../lib/format'
-import type { Category, Role } from '../lib/types'
+import { HOURS_KIND_LABEL, type Category, type HoursKind, type Role } from '../lib/types'
 
 export function Avatar({
   name,
@@ -57,6 +57,20 @@ export function RoleBadge({ role }: { role: Role }) {
   return (
     <span className="inline-flex items-center rounded-full bg-gold-200 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-gold-600 dark:bg-gold-500/25 dark:text-gold-200">
       {role}
+    </span>
+  )
+}
+
+export function KindTag({ kind }: { kind: HoursKind }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+        kind === 'external'
+          ? 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'
+          : 'bg-[var(--surface)] muted'
+      }`}
+    >
+      {HOURS_KIND_LABEL[kind]}
     </span>
   )
 }

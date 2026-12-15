@@ -69,6 +69,7 @@ export default function PostEditor() {
   })
   /** The mode as last saved, so switching away from random selection is still sent. */
   const [savedMode, setSavedMode] = useState<SignupMode>('first_come')
+  const [savedTimes, setSavedTimes] = useState(false)
   const [schedule, setSchedule] = useState<ScheduleForm>(() => {
     if (!isNew) return BLANK_SCHEDULE
     const base: ScheduleForm = {
@@ -122,6 +123,7 @@ export default function PostEditor() {
             audience: p.audience ?? 'everyone',
           })
           setSavedMode(p.signup_mode ?? 'first_come')
+          setSavedTimes(p.event_times != null)
           setSchedule(fromPost(p))
           setSlugTouched(true)
         }
@@ -175,9 +177,9 @@ export default function PostEditor() {
     // A news post or notice keeps none of the event columns, so switching an
     // event back to "News article" clears its dates rather than leaving them
     // to haunt the calendar.
-    const dates = dated
+    const { event_times, ...dates } = dated
       ? toPayload(schedule)
-      : { starts_at: null, ends_at: null, event_dates: null, recurrence_note: null, all_day: false }
+      : { starts_at: null, ends_at: null, event_dates: null, recurrence_note: null, all_day: false, event_times: null }
 
     const payload = {
       title: form.title.trim(),
@@ -191,6 +193,8 @@ export default function PostEditor() {
       published: publish ?? form.published,
       author_id: profile?.id ?? null,
       ...dates,
+      // Sent only when there is something to set or clear, so saving works before migration 015.
+      ...(event_times || savedTimes ? { event_times } : {}),
       location: dated ? form.location.trim() || null : null,
       // TBD and a number are mutually exclusive — the database enforces it too.
       service_hours: isEvent && !form.hours_tbd && form.service_hours ? Number(form.service_hours) : null,

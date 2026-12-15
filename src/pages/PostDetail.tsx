@@ -14,6 +14,7 @@ import {
   formatOccurrence,
   formatServiceHours,
   formatTime,
+  formatTimeRange,
   fromDayKey,
   hasEnded,
   isRecurring,
@@ -45,6 +46,7 @@ export default function PostDetail() {
   const [post, setPost] = useState<Post | null>(null)
   /** Which date of a series is on screen. Null = "whichever is next up". */
   const [pickedDate, setPickedDate] = useState<string | null>(null)
+  const [showPast, setShowPast] = useState(false)
   const [signups, setSignups] = useState<EventSignup[]>([])
   /** Random draws for this event, live and undone (014). */
   const [draws, setDraws] = useState<EventDraw[]>([])
@@ -361,6 +363,249 @@ export default function PostDetail() {
     </li>
   )
 
+  // ---- series list ---------------------------------------------------
+  const mineOn = (key: string) => signups.some((s) => s.user_id === profile?.id && s.occurs_on === key)
+  const upcomingDates = dates.filter((d) => !occurrenceEnded(post, d))
+  // Past dates fold away unless they're all there is, or one is open.
+  const foldPast = !showPast && upcomingDates.length > 0
+  const listedDates = foldPast
+    ? dates.filter((d) => !occurrenceEnded(post, d) || dayKey(d) === shownKey)
+    : dates
+  const hiddenPast = foldPast ? dates.length - listedDates.length : 0
+  const ranges = new Set(dates.map((d) => formatTimeRange(post, d)))
+  const sharedTime = ranges.size === 1 ? [...ranges][0] : 'Times vary'
+
+  /** Everything about the date on screen: spots, the button, who's coming. */
+  const panel = (
+    <>
+      {meeting ? (
+        <div>
+          {ended ? (
+            <p className="text-sm muted">This {series ? 'date' : 'meeting'} has already happened.</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm font-medium">Coming?</span>
+              <button
+                type="button"
+                className={`btn ${myAbsence?.kind === 'absent' ? 'btn-ghost' : 'btn-primary'}`}
+                disabled={busy || myAbsence?.kind !== 'absent'}
+                onClick={() => void decline(shownKey, myAbsence)}
+              >
+                Yes
+              </button>
+              <button
+                type="button"
+                className={`btn ${myAbsence?.kind === 'absent' ? 'btn-primary' : 'btn-ghost'}`}
+                disabled={busy || myAbsence?.kind === 'absent'}
+                onClick={() => void decline(shownKey, myAbsence)}
+              >
+                Can’t make it
+              </button>
+              {myAbsence?.kind !== 'absent' && (
+                <Link to={absentHref} className="text-sm muted underline">
+                  {myAbsence?.kind === 'late'
+                    ? `You said: late${myAbsence.arrives ? ` (${myAbsence.arrives})` : ''}`
+                    : 'Running late?'}
+                </Link>
+              )}
+              {myAbsence?.kind === 'absent' && (
+                <Link to={absentHref} className="text-sm muted underline">Add a reason</Link>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
+      {/* How full this date is — the nudge to sign up. */}
+      <div>
+        {preDraw ? (
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-medium">
+            {poolFilled} {poolFilled === 1 ? 'entry' : 'entries'} received
+          </span>
+          <span className={dateFull ? 'muted' : 'font-semibold text-gold-600 dark:text-gold-300'}>
+            {poolFilled} of {pool}
+            {dateFull ? ' · entries closed' : ` · ${post.capacity} will be selected`}
+          </span>
+        </div>
+        ) : (
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-medium">
+            {dateGoing} {dateGoing === 1 ? 'member' : 'members'} going
+            {drawMode && alternates.length > 0 && (
+              <span className="font-normal muted"> · {alternates.length} on the waitlist</span>
+            )}
+          </span>
+          {spotsLeft !== null && (
+            <span
+              className={
+                spotsLeft === 0 ? 'muted' : 'font-semibold text-gold-600 dark:text-gold-300'
+              }
+            >
+              {dateGoing} of {post.capacity} spots
+              {spotsLeft === 0 ? ' · full' : ` · ${spotsLeft} left`}
+            </span>
+          )}
+        </div>
+        )}
+        {post.capacity ? (
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
+            <div
+              className={`h-full rounded-full transition-[width] ${
+                spotsLeft === 0 ? 'bg-navy-400' : 'bg-gold-400'
+              }`}
+              style={{ width: `${Math.max(pct, 3)}%` }}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => void toggleRsvp(shownKey)}
+          disabled={busy || (!canJoin && !dateMine)}
+          className={`btn ${dateMine ? 'btn-ghost' : 'btn-primary'}`}
+        >
+          {rsvpLabel}
+        </button>
+
+        {myAbsence ? (
+          <span className="text-sm muted">
+            You told officers: {KIND_LABEL[myAbsence.kind].toLowerCase()}
+            {myAbsence.arrives ? ` (${myAbsence.arrives})` : ''} ·{' '}
+            <Link to={absentHref} className="font-semibold underline">Change</Link>
+          </span>
+        ) : myRow?.status === 'entered' ? (
+          <span className="text-sm muted">
+            Your entry has been received. {post.capacity} {post.capacity === 1 ? 'member' : 'members'} will be
+            selected at random. Results will be posted on this page and sent by email.
+          </span>
+        ) : myRow?.status === 'waitlist' ? (
+          <span className="text-sm muted">
+            {myAlt > 0 ? (
+              <>You are <b className="text-[var(--ink)]">number {myAlt}</b> on the waitlist. </>
+            ) : (
+              <>You are on the waitlist. </>
+            )}
+            If a spot becomes available, it will be assigned to you automatically and you will be notified by email.
+          </span>
+        ) : dateMine ? (
+          <span className="text-sm text-emerald-700 dark:text-emerald-300">
+            {drawMode && myRow?.draw_rank != null
+              ? myRow.promoted_at
+                ? 'A spot became available and has been assigned to you. '
+                : 'You have been selected for this event. '
+              : 'You’re signed up. '}
+            See you there.{' '}
+            {!ended && (
+              <Link to={absentHref} className="muted underline">Can’t make it?</Link>
+            )}
+          </span>
+        ) : (
+          !canJoin && (
+            <span className="text-sm muted">
+              {ended
+                ? series
+                  ? 'This date has already happened.'
+                  : 'Sign-ups end once the event is over.'
+                : closed
+                  ? 'An officer has closed sign-ups for this event.'
+                  : preDraw
+                    ? 'The entry limit has been reached.'
+                    : 'Every spot has been taken.'}
+            </span>
+          )
+        )}
+      </div>
+
+      {/* Officers: run the draw for the date on screen. */}
+      {isAdmin && preDraw && !ended && (
+        <DrawControls
+          postId={post.id}
+          occursOn={shownKey}
+          capacity={post.capacity!}
+          rows={dateRows}
+          dateLabel={
+            series && shownDate
+              ? shownDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+              : null
+          }
+          onDrawn={(d) => void refreshDraw(d)}
+        />
+      )}
+
+      {/* Exactly who is coming on the date above. */}
+      <div className="mt-5 border-t border-[var(--line)] pt-4">
+        <p className="label">
+          {preDraw ? 'Entrants' : drawMode ? 'Selected' : 'Who’s coming'}
+        </p>
+        {drawMode && !preDraw ? (
+          <>
+            {counts.going === 0 ? (
+              <p className="mt-2 text-sm muted">No spots have been assigned.</p>
+            ) : (
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {dateRows
+                  .filter((s) => s.status === 'going')
+                  .sort((a, b) => (a.draw_rank ?? 1e9) - (b.draw_rank ?? 1e9))
+                  .map((s, i) => chip(s, i, s.promoted_at ? 'from waitlist' : undefined))}
+              </ul>
+            )}
+            {alternates.length > 0 && (
+              <>
+                <p className="label mt-5">Waitlist, in order</p>
+                <ol className="mt-3 flex flex-wrap gap-2">
+                  {alternates.map((s, i) => chip(s, counts.going + i, `#${i + 1}`))}
+                </ol>
+              </>
+            )}
+          </>
+        ) : dateRows.length === 0 ? (
+          <p className="mt-2 text-sm muted">
+            Nobody yet.
+          </p>
+        ) : (
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {dateRows.map((s) => chip(s))}
+          </ul>
+        )}
+
+        {/* Officers can add anyone, even past capacity, after sign-ups
+            close, or once the date is over (for walk-ins). */}
+        {isAdmin && (
+          <AddMemberPicker
+            exclude={new Set(dateRows.map((s) => s.user_id))}
+            disabled={busy}
+            onPick={(id) => void officerAdd(id, shownKey)}
+          />
+        )}
+
+        {drawMode && (
+          <DrawRecord
+            draw={draw}
+            voided={pastDraws}
+            isAdmin={isAdmin}
+            openSpots={spotsLeft ?? 0}
+            waiting={alternates.filter((s) => s.draw_rank != null).length}
+            onChanged={() => void refreshDraw()}
+          />
+        )}
+      </div>
+      </>
+      )}
+
+      {isAdmin && dateAbsences.length > 0 && (
+        <div className="mt-5 border-t border-[var(--line)] pt-4">
+          <p className="label">Not coming / late · officers only</p>
+          <div className="mt-3">
+            <AbsenceList post={post} rows={dateAbsences} />
+          </div>
+        </div>
+      )}
+    </>
+  )
+
   return (
     <article className="rise mx-auto max-w-3xl">
       <Link to={meeting ? '/events' : '/news'} className="text-sm font-semibold muted hover:underline">
@@ -486,7 +731,12 @@ export default function PostDetail() {
             <div>
               <dt className="label">When</dt>
               <dd className="font-medium">
-                {when ? (
+                {series ? (
+                  <>
+                    {post.recurrence_note || `${dates.length} dates`}
+                    {sharedTime && <span className="block text-sm font-normal muted">{sharedTime}</span>}
+                  </>
+                ) : when ? (
                   <>
                     {formatOccurrence(when, post.all_day)}
                     {post.ends_at && !post.all_day && ` – ${formatTime(post.ends_at)}`}
@@ -494,11 +744,6 @@ export default function PostDetail() {
                   </>
                 ) : (
                   <span className="muted">Date to be announced</span>
-                )}
-                {post.recurrence_note && (
-                  <span className="mt-0.5 block text-sm font-normal muted">
-                    🔁 {post.recurrence_note}
-                  </span>
                 )}
               </dd>
             </div>
@@ -513,9 +758,7 @@ export default function PostDetail() {
                 <dt className="label">Service hours</dt>
                 <dd className="font-medium">
                   {hours}
-                  {post.hours_tbd && (
-                    <span className="ml-2 text-sm font-normal muted">announced closer to the day</span>
-                  )}
+                  {post.hours_tbd && <span className="ml-2 text-sm font-normal muted">TBD</span>}
                 </dd>
               </div>
             ) : null}
@@ -524,94 +767,34 @@ export default function PostDetail() {
                 <dt className="label">Invited</dt>
                 <dd className="font-medium">{AUDIENCE_LABEL[post.audience ?? 'everyone']}</dd>
               </div>
+            ) : series ? (
+              <div>
+                <dt className="label">Signed up</dt>
+                <dd className="font-medium">
+                  {distinctMembers(signups)} members
+                  {post.capacity ? <span className="font-normal muted"> · {post.capacity} spots per date</span> : null}
+                </dd>
+              </div>
             ) : (
-            <div>
-              <dt className="label">Signed up</dt>
-              <dd className="font-medium">
-                {series ? (
-                  <>
-                    {distinctMembers(signups)} members
-                    <span className="muted"> across {dates.length} dates</span>
-                  </>
-                ) : (
-                  preDraw ? (
+              <div>
+                <dt className="label">Signed up</dt>
+                <dd className="font-medium">
+                  {preDraw ? (
                     <>
                       {poolFilled} of {pool} entries
-                      <span className="block text-sm font-normal muted">{post.capacity} spots, assigned by random selection</span>
+                      <span className="block text-sm font-normal muted">{post.capacity} spots, random selection</span>
                     </>
                   ) : (
-                  <>
-                    {dateGoing}
-                    {post.capacity ? ` of ${post.capacity} spots` : ' members'}
-                    {drawMode && <span className="block text-sm font-normal muted">Assigned by random selection</span>}
-                  </>
-                  )
-                )}
-              </dd>
-            </div>
+                    <>
+                      {dateGoing}
+                      {post.capacity ? ` of ${post.capacity} spots` : ' members'}
+                      {drawMode && <span className="block text-sm font-normal muted">Random selection</span>}
+                    </>
+                  )}
+                </dd>
+              </div>
             )}
           </dl>
-
-          {/* The date switcher. Picking a tab changes which date the panel
-              below describes — it does not sign you up. The ✓ shows the dates
-              you are already down for, so your whole selection stays visible
-              while you move between them. */}
-          {series && (
-            <div className="mt-5 border-t border-[var(--line)] pt-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="label mb-0">Pick a date</p>
-                <p className="text-xs muted">
-                  {meeting
-                    ? `${dates.length} dates`
-                    : myDates > 0
-                      ? `You’re down for ${myDates} of ${dates.length}`
-                      : `${dates.length} dates — sign up for any`}
-                </p>
-              </div>
-
-              <div
-                role="tablist"
-                aria-label="Event dates"
-                className="mt-3 flex gap-1.5 overflow-x-auto pb-1"
-              >
-                {dates.map((d) => {
-                  const key = dayKey(d)
-                  const done = occurrenceEnded(post, d)
-                  const rows = signups.filter((s) => s.occurs_on === key)
-                  const isMine = rows.some((s) => s.user_id === profile?.id)
-                  const isDeclined =
-                    meeting && absences.some((a) => a.user_id === profile?.id && a.kind === 'absent' && a.occurs_on === key)
-                  const active = key === shownKey
-
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setPickedDate(key)}
-                      className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                        active
-                          ? 'border-navy-600 bg-navy-600 text-white'
-                          : done
-                            ? 'border-[var(--line)] muted line-through'
-                            : 'border-[var(--line)] hover:border-navy-400'
-                      }`}
-                    >
-                      {isMine && <span aria-hidden>✓</span>}
-                      {isDeclined && <span aria-hidden>✕</span>}
-                      {d.toLocaleDateString(undefined, {
-                        weekday: 'short',
-                        month: 'short',
-                        day: 'numeric',
-                      })}
-                      {!meeting && <span className={active ? 'opacity-70' : 'muted'}>· {rows.length}</span>}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
 
           {error && (
             <div className="mt-5">
@@ -619,280 +802,116 @@ export default function PostDetail() {
             </div>
           )}
 
-          {/* One panel, describing the date on screen. A single-date event
-              renders it too — it just has no tabs above it to switch. */}
-          <div className={series ? 'mt-4 rounded-xl bg-[var(--surface)] p-5' : 'mt-6'}>
-            {series && shownDate && (
-              <p className="font-[family-name:var(--font-display)] text-lg font-semibold">
-                {shownDate.toLocaleDateString(undefined, {
-                  weekday: 'long',
-                  month: 'long',
-                  day: 'numeric',
-                })}
-                {!post.all_day && (
-                  <span className="ml-2 text-sm font-normal muted">
-                    {formatTime(post.starts_at)}
-                    {post.ends_at && ` – ${formatTime(post.ends_at)}`}
-                  </span>
-                )}
-              </p>
-            )}
-
-            {meeting ? (
-              <div className={series ? 'mt-3' : ''}>
-                {ended ? (
-                  <p className="text-sm muted">This {series ? 'date' : 'meeting'} has already happened.</p>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-sm font-medium">Coming?</span>
-                    <button
-                      type="button"
-                      className={`btn ${myAbsence?.kind === 'absent' ? 'btn-ghost' : 'btn-primary'}`}
-                      disabled={busy || myAbsence?.kind !== 'absent'}
-                      onClick={() => void decline(shownKey, myAbsence)}
-                    >
-                      Yes
-                    </button>
-                    <button
-                      type="button"
-                      className={`btn ${myAbsence?.kind === 'absent' ? 'btn-primary' : 'btn-ghost'}`}
-                      disabled={busy || myAbsence?.kind === 'absent'}
-                      onClick={() => void decline(shownKey, myAbsence)}
-                    >
-                      Can’t make it
-                    </button>
-                    {myAbsence?.kind !== 'absent' && (
-                      <Link to={absentHref} className="text-sm muted underline">
-                        {myAbsence?.kind === 'late'
-                          ? `You said: late${myAbsence.arrives ? ` (${myAbsence.arrives})` : ''}`
-                          : 'Running late?'}
-                      </Link>
+          {series ? (
+            <div className="mt-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
+                <p className="label mb-0">Dates</p>
+                {!meeting && profile && (
+                  <div className="flex items-center gap-3 text-xs font-semibold">
+                    {myDates > 0 && (
+                      <span className="text-emerald-700 dark:text-emerald-300">
+                        Going to {myDates} of {dates.length}
+                      </span>
                     )}
-                    {myAbsence?.kind === 'absent' && (
-                      <Link to={absentHref} className="text-sm muted underline">Add a reason</Link>
+                    {!closed && !drawMode && upcomingDates.some((d) => !mineOn(dayKey(d))) && (
+                      <button
+                        type="button"
+                        className="text-navy-600 hover:underline disabled:opacity-40 dark:text-navy-200"
+                        onClick={() => void selectAllDates()}
+                        disabled={busy}
+                      >
+                        All remaining
+                      </button>
+                    )}
+                    {myDates > 0 && (
+                      <button
+                        type="button"
+                        className="muted hover:underline disabled:opacity-40"
+                        onClick={() => void clearMyDates()}
+                        disabled={busy}
+                      >
+                        Clear
+                      </button>
                     )}
                   </div>
                 )}
               </div>
-            ) : (
-            <>
-            {/* How full this date is — the nudge to sign up. */}
-            <div className={series ? 'mt-3' : ''}>
-              {preDraw ? (
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium">
-                  {poolFilled} {poolFilled === 1 ? 'entry' : 'entries'} received
-                </span>
-                <span className={dateFull ? 'muted' : 'font-semibold text-gold-600 dark:text-gold-300'}>
-                  {poolFilled} of {pool}
-                  {dateFull ? ' · entries closed' : ` · ${post.capacity} will be selected`}
-                </span>
-              </div>
-              ) : (
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium">
-                  {dateGoing} {dateGoing === 1 ? 'member' : 'members'} going
-                  {drawMode && alternates.length > 0 && (
-                    <span className="font-normal muted"> · {alternates.length} on the waitlist</span>
-                  )}
-                </span>
-                {spotsLeft !== null && (
-                  <span
-                    className={
-                      spotsLeft === 0 ? 'muted' : 'font-semibold text-gold-600 dark:text-gold-300'
-                    }
-                  >
-                    {dateGoing} of {post.capacity} spots
-                    {spotsLeft === 0 ? ' · full' : ` · ${spotsLeft} left`}
-                  </span>
-                )}
-              </div>
+
+              {hiddenPast > 0 && (
+                <button
+                  type="button"
+                  className="mt-2 text-xs font-semibold muted hover:underline"
+                  onClick={() => setShowPast(true)}
+                >
+                  {hiddenPast} past
+                </button>
               )}
-              {post.capacity ? (
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
-                  <div
-                    className={`h-full rounded-full transition-[width] ${
-                      spotsLeft === 0 ? 'bg-navy-400' : 'bg-gold-400'
-                    }`}
-                    style={{ width: `${Math.max(pct, 3)}%` }}
-                  />
-                </div>
-              ) : null}
+
+              <ul className="divide-y divide-[var(--line)]">
+                {listedDates.map((d) => {
+                  const key = dayKey(d)
+                  const active = key === shownKey
+                  const done = occurrenceEnded(post, d)
+                  const rows = signups.filter((s) => s.occurs_on === key)
+                  const mine = rows.find((s) => s.user_id === profile?.id)
+                  const going = tally(rows).going
+                  const full = Boolean(post.capacity && going >= post.capacity)
+                  const declined =
+                    meeting && absences.some((a) => a.user_id === profile?.id && a.kind === 'absent' && a.occurs_on === key)
+                  const quickJoin = !meeting && !drawMode && !mine && !done && !closed && !full && Boolean(profile)
+
+                  return (
+                    <li key={key} className={done && !active ? 'opacity-55' : ''}>
+                      <div className="flex items-center gap-3 py-2.5">
+                        <button
+                          type="button"
+                          aria-expanded={active}
+                          onClick={() => setPickedDate(key)}
+                          className="grid min-w-0 flex-1 grid-cols-[6.5rem_1fr_auto] items-center gap-3 text-left text-sm"
+                        >
+                          <span className={active ? 'font-semibold' : 'font-medium'}>
+                            {d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                          </span>
+                          <span className="truncate muted">{formatTimeRange(post, d) || 'Time TBA'}</span>
+                          {!meeting && (
+                            <span className="text-xs tabular-nums muted">
+                              {post.capacity ? `${going}/${post.capacity}` : going}
+                            </span>
+                          )}
+                        </button>
+                        <span className="w-20 shrink-0 text-right text-xs font-semibold">
+                          {quickJoin ? (
+                            <button
+                              type="button"
+                              className="btn btn-primary px-3 py-1 text-xs"
+                              disabled={busy}
+                              onClick={() => {
+                                setPickedDate(key)
+                                void toggleRsvp(key)
+                              }}
+                            >
+                              Sign up
+                            </button>
+                          ) : mine ? (
+                            <span className="text-emerald-700 dark:text-emerald-300">
+                              {mine.status === 'entered' ? 'Entered' : mine.status === 'waitlist' ? 'Waitlist' : '✓ Going'}
+                            </span>
+                          ) : declined ? (
+                            <span className="muted">✕ Not coming</span>
+                          ) : full && !done && !meeting ? (
+                            <span className="muted">Full</span>
+                          ) : null}
+                        </span>
+                      </div>
+                      {active && <div className="mb-3 rounded-xl bg-[var(--surface)] p-4">{panel}</div>}
+                    </li>
+                  )
+                })}
+              </ul>
             </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => void toggleRsvp(shownKey)}
-                disabled={busy || (!canJoin && !dateMine)}
-                className={`btn ${dateMine ? 'btn-ghost' : 'btn-primary'}`}
-              >
-                {rsvpLabel}
-              </button>
-
-              {series && (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-ghost py-1.5 text-sm"
-                    onClick={() => void selectAllDates()}
-                    disabled={busy || closed}
-                  >
-                    Every remaining date
-                  </button>
-                  {myDates > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost py-1.5 text-sm"
-                      onClick={() => void clearMyDates()}
-                      disabled={busy}
-                    >
-                      Clear mine
-                    </button>
-                  )}
-                </>
-              )}
-
-              {myAbsence ? (
-                <span className="text-sm muted">
-                  You told officers: {KIND_LABEL[myAbsence.kind].toLowerCase()}
-                  {myAbsence.arrives ? ` (${myAbsence.arrives})` : ''} ·{' '}
-                  <Link to={absentHref} className="font-semibold underline">Change</Link>
-                </span>
-              ) : myRow?.status === 'entered' ? (
-                <span className="text-sm muted">
-                  Your entry has been received. {post.capacity} {post.capacity === 1 ? 'member' : 'members'} will be
-                  selected at random. Results will be posted on this page and sent by email.
-                </span>
-              ) : myRow?.status === 'waitlist' ? (
-                <span className="text-sm muted">
-                  {myAlt > 0 ? (
-                    <>You are <b className="text-[var(--ink)]">number {myAlt}</b> on the waitlist. </>
-                  ) : (
-                    <>You are on the waitlist. </>
-                  )}
-                  If a spot becomes available, it will be assigned to you automatically and you will be notified by email.
-                </span>
-              ) : dateMine ? (
-                <span className="text-sm text-emerald-700 dark:text-emerald-300">
-                  {drawMode && myRow?.draw_rank != null
-                    ? myRow.promoted_at
-                      ? 'A spot became available and has been assigned to you. '
-                      : 'You have been selected for this event. '
-                    : 'You’re signed up. '}
-                  See you there.{' '}
-                  {!ended && (
-                    <Link to={absentHref} className="muted underline">Can’t make it?</Link>
-                  )}
-                </span>
-              ) : (
-                !canJoin && (
-                  <span className="text-sm muted">
-                    {ended
-                      ? series
-                        ? 'This date has already happened.'
-                        : 'Sign-ups end once the event is over.'
-                      : closed
-                        ? 'An officer has closed sign-ups for this event.'
-                        : preDraw
-                          ? 'The entry limit has been reached.'
-                          : 'Every spot has been taken.'}
-                  </span>
-                )
-              )}
-            </div>
-
-            {/* Officers: run the draw for the date on screen. */}
-            {isAdmin && preDraw && !ended && (
-              <DrawControls
-                postId={post.id}
-                occursOn={shownKey}
-                capacity={post.capacity!}
-                rows={dateRows}
-                dateLabel={
-                  series && shownDate
-                    ? shownDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
-                    : null
-                }
-                onDrawn={(d) => void refreshDraw(d)}
-              />
-            )}
-
-            {/* Exactly who is coming on the date above. */}
-            <div className="mt-5 border-t border-[var(--line)] pt-4">
-              <p className="label">
-                {preDraw ? 'Entrants' : drawMode ? 'Selected' : 'Who’s coming'}
-                {series && shownDate && (
-                  <span className="normal-case tracking-normal">
-                    {' '}
-                    on {shownDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                  </span>
-                )}
-              </p>
-              {drawMode && !preDraw ? (
-                <>
-                  {counts.going === 0 ? (
-                    <p className="mt-2 text-sm muted">No spots have been assigned.</p>
-                  ) : (
-                    <ul className="mt-3 flex flex-wrap gap-2">
-                      {dateRows
-                        .filter((s) => s.status === 'going')
-                        .sort((a, b) => (a.draw_rank ?? 1e9) - (b.draw_rank ?? 1e9))
-                        .map((s, i) => chip(s, i, s.promoted_at ? 'from waitlist' : undefined))}
-                    </ul>
-                  )}
-                  {alternates.length > 0 && (
-                    <>
-                      <p className="label mt-5">Waitlist, in order</p>
-                      <ol className="mt-3 flex flex-wrap gap-2">
-                        {alternates.map((s, i) => chip(s, counts.going + i, `#${i + 1}`))}
-                      </ol>
-                    </>
-                  )}
-                </>
-              ) : dateRows.length === 0 ? (
-                <p className="mt-2 text-sm muted">
-                  Nobody yet{canJoin ? ' — be the first.' : '.'}
-                </p>
-              ) : (
-                <ul className="mt-3 flex flex-wrap gap-2">
-                  {dateRows.map((s) => chip(s))}
-                </ul>
-              )}
-
-              {/* Officers can add anyone, even past capacity, after sign-ups
-                  close, or once the date is over (for walk-ins). */}
-              {isAdmin && (
-                <AddMemberPicker
-                  exclude={new Set(dateRows.map((s) => s.user_id))}
-                  disabled={busy}
-                  onPick={(id) => void officerAdd(id, shownKey)}
-                />
-              )}
-
-              {drawMode && (
-                <DrawRecord
-                  draw={draw}
-                  voided={pastDraws}
-                  isAdmin={isAdmin}
-                  openSpots={spotsLeft ?? 0}
-                  waiting={alternates.filter((s) => s.draw_rank != null).length}
-                  onChanged={() => void refreshDraw()}
-                />
-              )}
-            </div>
-            </>
-            )}
-
-            {isAdmin && dateAbsences.length > 0 && (
-              <div className="mt-5 border-t border-[var(--line)] pt-4">
-                <p className="label">Not coming / late · officers only</p>
-                <div className="mt-3">
-                  <AbsenceList post={post} rows={dateAbsences} />
-                </div>
-              </div>
-            )}
-          </div>
+          ) : (
+            <div className="mt-6">{panel}</div>
+          )}
         </section>
       )}
 

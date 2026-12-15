@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import type { ClubSettings, FundraiserEntry, HoursEntry, MemberFundraisers } from '../lib/types'
 import { formatDate, formatHours } from '../lib/format'
-import { EmptyState, Notice, PageHeader, Spinner, Stat } from '../components/ui'
+import { EmptyState, KindTag, Notice, PageHeader, Spinner, Stat } from '../components/ui'
 
 /**
  * Read-only for members: officers enter hours and fundraisers, so there is
@@ -191,6 +191,7 @@ export default function Hours() {
                     {e.status}
                   </span>
                 )}
+                {e.kind === 'external' && <KindTag kind="external" />}
                 <span className="ml-auto text-sm muted">{formatDate(e.served_on)}</span>
               </div>
               <p className="mt-2 text-sm">{e.description}</p>

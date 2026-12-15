@@ -50,7 +50,22 @@ type Dated = {
   starts_at: string | null
   ends_at: string | null
   event_dates?: string[] | null
+  event_times?: Record<string, [string, string]> | null
   all_day?: boolean | null
+}
+
+/** 'HH:mm' -> minutes since midnight, or null. */
+function minutes(clock: string | undefined) {
+  if (!clock) return null
+  const [h, m] = clock.split(':').map(Number)
+  return Number.isFinite(h) ? h * 60 + (m || 0) : null
+}
+
+/** A date's own [start, end] when it differs from the series' shared time. */
+export function timesOn(post: Dated, key: string): [string, string] | null {
+  if (post.all_day) return null
+  const t = post.event_times?.[key]
+  return t && minutes(t[0]) !== null ? t : null
 }
 
 /** Local YYYY-MM-DD. Never toISOString here — it shifts the day by timezone. */
@@ -80,7 +95,11 @@ export function occurrences(post: Dated): Date[] {
     return dates
       .map((key) => {
         const d = fromDayKey(key)
-        if (start && !post.all_day) {
+        const own = timesOn(post, key)
+        if (own) {
+          const m = minutes(own[0])!
+          d.setHours(Math.floor(m / 60), m % 60, 0, 0)
+        } else if (start && !post.all_day) {
           d.setHours(start.getHours(), start.getMinutes(), 0, 0)
         }
         return d
@@ -96,10 +115,25 @@ export function nextOccurrence(post: Dated): Date | null {
   return occurrences(post).find((d) => d.getTime() >= now) ?? null
 }
 
-/** How long one occurrence runs, in ms — used to project ends_at onto later dates. */
-function durationMs(post: Dated) {
-  if (!post.starts_at || !post.ends_at) return 0
+/**
+ * How long the occurrence starting at `start` runs, in ms, or null when it
+ * has no end time. A date with its own times uses those; the rest share
+ * starts_at → ends_at.
+ */
+export function spanOn(post: Dated, start: Date): number | null {
+  const own = timesOn(post, dayKey(start))
+  if (own) {
+    const a = minutes(own[0])
+    const b = minutes(own[1])
+    if (a === null || b === null) return null
+    return ((b - a + 1440) % 1440 || 1440) * 6e4
+  }
+  if (!post.starts_at || !post.ends_at) return null
   return Math.max(0, new Date(post.ends_at).getTime() - new Date(post.starts_at).getTime())
+}
+
+function durationMs(post: Dated, start: Date) {
+  return spanOn(post, start) ?? 0
 }
 
 /**
@@ -114,7 +148,8 @@ function durationMs(post: Dated) {
 export function hasEnded(post: Dated) {
   const all = occurrences(post)
   if (all.length === 0) return false
-  const last = all[all.length - 1].getTime() + durationMs(post)
+  const final = all[all.length - 1]
+  const last = final.getTime() + durationMs(post, final)
   return last < Date.now()
 }
 
@@ -144,8 +179,16 @@ export function occurrenceOn(post: Dated, day: Date): Date | null {
 export function occurrenceEnded(post: Dated, date: Date) {
   const end = new Date(occurrenceOn(post, date) ?? date)
   if (post.all_day || !post.starts_at) end.setHours(23, 59, 59, 999)
-  else end.setTime(end.getTime() + durationMs(post))
+  else end.setTime(end.getTime() + durationMs(post, end))
   return end.getTime() < Date.now()
+}
+
+/** "3:00 – 4:30 PM" for the occurrence at `start`; '' when the time is TBA. */
+export function formatTimeRange(post: Dated, start: Date) {
+  if (post.all_day || !post.starts_at) return ''
+  const clock = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const span = spanOn(post, start)
+  return span ? `${clock(start)} – ${clock(new Date(start.getTime() + span))}` : clock(start)
 }
 
 /** True when this event happens on more than one day. */

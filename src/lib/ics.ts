@@ -1,4 +1,4 @@
-import { dayKey, formatHours } from './format'
+import { dayKey, formatHours, occurrenceOn, spanOn } from './format'
 import type { CalendarEvent, Instance } from './calendar'
 import { instancesOf } from './calendar'
 
@@ -163,8 +163,7 @@ export function googleCalendarUrl(event: CalendarEvent, on: Date | null) {
   const first = event.starts_at ? new Date(event.starts_at) : null
   if (!first) return null
 
-  const start = on ? new Date(on) : new Date(first)
-  if (on && !event.all_day) start.setHours(first.getHours(), first.getMinutes(), 0, 0)
+  const start = on ? new Date(occurrenceOn(event, on) ?? on) : new Date(first)
 
   let dates: string
   if (event.all_day) {
@@ -173,7 +172,7 @@ export function googleCalendarUrl(event: CalendarEvent, on: Date | null) {
     dates = `${plainDate(start)}/${plainDate(next)}`
   } else {
     const stamp = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, '')
-    const span = event.ends_at ? new Date(event.ends_at).getTime() - first.getTime() : 36e5
+    const span = spanOn(event, start) || 36e5
     dates = `${stamp(start)}/${stamp(new Date(start.getTime() + span))}`
   }
 
