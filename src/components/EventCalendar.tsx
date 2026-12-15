@@ -366,7 +366,7 @@ export default function EventCalendar({
             <button
               type="button"
               onClick={goToday}
-              className="ml-1 hidden h-9 items-center rounded-full border border-[var(--line-strong)] px-4 text-sm font-medium transition hover:bg-[var(--surface-2)] md:flex"
+              className="ml-1 hidden h-9 items-center rounded-lg border border-[var(--line-strong)] px-4 text-sm font-medium transition hover:bg-[var(--surface-2)] md:flex"
             >
               Today
             </button>
@@ -429,7 +429,7 @@ export default function EventCalendar({
                 <button
                   type="button"
                   onClick={() => setViewMenu((v) => !v)}
-                  className="flex h-9 items-center gap-1 rounded-full border border-[var(--line-strong)] pl-4 pr-2 text-sm font-medium transition hover:bg-[var(--surface-2)]"
+                  className="flex h-9 items-center gap-1 rounded-lg border border-[var(--line-strong)] pl-4 pr-2 text-sm font-medium transition hover:bg-[var(--surface-2)]"
                   aria-haspopup="menu"
                   aria-expanded={viewMenu}
                 >

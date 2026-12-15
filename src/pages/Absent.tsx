@@ -233,7 +233,7 @@ export default function Absent() {
                         </span>
                       </span>
                       {notice && (
-                        <span className="tag shrink-0 bg-gold-100 text-gold-600 dark:bg-gold-500/20 dark:text-gold-200">
+                        <span className="tag shrink-0 text-gold-600 dark:text-gold-300">
                           {notice.kind === 'absent' ? 'Out' : 'Late'}
                         </span>
                       )}

@@ -196,14 +196,14 @@ export default function Home() {
             <div className="grid md:grid-cols-[1.25fr_1fr]">
               <div className="order-2 flex flex-col p-7 sm:p-9 md:order-1">
                 <div className="flex items-center gap-2">
-                  <span className="tag tag-pinned">📌 Pinned</span>
+                  <span className="tag tag-pinned">Pinned</span>
                   <CategoryBadge category={pinned.category} />
                 </div>
                 <h2 className="display mt-4 text-3xl sm:text-4xl">{pinned.title}</h2>
                 {pinned.summary && <p className="mt-3 muted">{pinned.summary}</p>}
                 {pinnedAt && (
                   <p className="mt-4 text-sm font-medium text-navy-600 dark:text-navy-200">
-                    🗓️ {formatDateTime(pinnedAt.toISOString())}
+                    {formatDateTime(pinnedAt.toISOString())}
                   </p>
                 )}
                 <span className="mt-6 inline-block text-sm font-semibold text-navy-600 group-hover:underline md:mt-auto md:pt-6 dark:text-navy-200">
@@ -417,7 +417,7 @@ function ServeCard({ item }: { item: Upcoming }) {
         )}
         <div className="mt-4 flex items-center justify-between text-sm">
           {hours ? (
-            <span className="tag bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">
+            <span className="tag text-emerald-700 dark:text-emerald-300">
               {hours === 'TBD' ? 'Hours TBD' : `${hours} of service`}
             </span>
           ) : (

@@ -323,7 +323,7 @@ export default function PostDetail() {
     <li
       key={s.id}
       style={revealing && order !== undefined ? { animationDelay: `${order * 220}ms` } : undefined}
-      className={`${revealing && order !== undefined ? 'rise ' : ''}flex items-center rounded-full border border-[var(--line)] bg-[var(--card)] text-sm transition hover:border-navy-300`}
+      className={`${revealing && order !== undefined ? 'rise ' : ''}flex items-center rounded-lg border border-[var(--line)] bg-[var(--card)] text-sm transition hover:border-navy-300`}
     >
       <Link
         to={`/members/${s.user_id}`}

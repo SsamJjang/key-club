@@ -261,7 +261,7 @@ export default function FundraisersTab() {
                     <span className="flex-1 truncate">{p.full_name}</span>
                     {met && (
                       <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                        ✓ done
+                        Done
                       </span>
                     )}
                     <span className="text-xs muted">{p.grade ?? ''}</span>
@@ -295,7 +295,7 @@ export default function FundraisersTab() {
               {outstanding.map((p) => (
                 <li
                   key={p.id}
-                  className="flex items-center gap-2 rounded-full border border-[var(--line)] py-1 pl-1 pr-3 text-sm"
+                  className="flex items-center gap-2 rounded-lg border border-[var(--line)] py-1 pl-1 pr-3 text-sm"
                 >
                   <Avatar name={p.full_name} url={p.avatar_url} size={22} />
                   {p.full_name}

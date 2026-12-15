@@ -202,18 +202,18 @@ export function ReminderStatus({
     case 'queued':
       return (
         <p className="text-xs text-navy-600 dark:text-navy-200">
-          ✉️ Reminder{when} queued. It goes out within a minute.{' '}
+          Reminder{when} queued. It goes out within a minute.{' '}
           <button type="button" className="font-semibold hover:underline" onClick={onCancel}>
             Cancel
           </button>
         </p>
       )
     case 'sending':
-      return <p className="text-xs text-navy-600 dark:text-navy-200">✉️ Sending reminder{when}…</p>
+      return <p className="text-xs text-navy-600 dark:text-navy-200">Sending reminder{when}…</p>
     case 'sent':
       return (
         <p className="text-xs muted">
-          ✉️ Reminded {formatDate(reminder.sent_at ?? reminder.requested_at)}
+          Reminded {formatDate(reminder.sent_at ?? reminder.requested_at)}
           {when} · {reminder.recipients} {reminder.recipients === 1 ? 'person' : 'people'}
           {reminder.detail && <span className="block text-gold-600 dark:text-gold-200">{reminder.detail}</span>}
         </p>
@@ -221,7 +221,7 @@ export function ReminderStatus({
     case 'failed':
       return (
         <p className="text-xs text-red-600 dark:text-red-300">
-          ✉️ Reminder{when} failed{reminder.detail ? `: ${reminder.detail}` : '.'}
+          Reminder{when} failed{reminder.detail ? `: ${reminder.detail}` : '.'}
         </p>
       )
   }

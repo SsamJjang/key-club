@@ -138,17 +138,15 @@ html.dark {
     color: var(--color-gold-300);
   }
 
+  /* Plain label text. No pills: any bg-* passed alongside is ignored. */
   .tag {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    border-radius: 6px;
-    padding: 0.12rem 0.45rem;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 0.75rem;
+    font-weight: 500;
     white-space: nowrap;
+    background: none !important;
   }
 
   /* Pinned posts wear crest gold: a soft gold edge, a warm wash from the
@@ -171,9 +169,11 @@ html.dark {
   }
 
   .tag-pinned {
-    background: var(--gold);
-    color: var(--gold-ink);
-    box-shadow: 0 1px 2px rgb(162 112 12 / 0.25);
+    color: var(--color-gold-600);
+  }
+
+  html.dark .tag-pinned {
+    color: var(--color-gold-300);
   }
 
   /* The calendar's pin: a small gold pushpin before a pinned event's title. */
@@ -268,7 +268,7 @@ html.dark {
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    border-radius: 999px;
+    border-radius: 0.625rem;
     border: 1px solid transparent;
     padding: 0.55rem 1.1rem;
     font-size: 0.875rem;
@@ -501,7 +501,7 @@ html.dark {
     font-size: 11px;
     font-weight: 600;
     padding: 0.15rem 0.5rem;
-    border-radius: 999px;
+    border-radius: 6px;
   }
   .kc-edge {
     position: absolute;
@@ -701,7 +701,7 @@ html.dark {
   .kc-gallery-editor:focus-within { border-color: var(--color-navy-300); }
   .kc-chip {
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: 6px;
     padding: 0.25rem 0.7rem;
     font-size: 12px;
     font-weight: 600;

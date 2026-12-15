@@ -274,7 +274,7 @@ export default function HoursLog({
                         {b.rows.map((h) => (
                           <li
                             key={h.id}
-                            className="flex items-center rounded-full border border-[var(--line)] bg-[var(--card)] text-xs"
+                            className="flex items-center rounded-lg border border-[var(--line)] bg-[var(--card)] text-xs"
                           >
                             <Link to={`/members/${h.user_id}`} className="flex items-center gap-1.5 py-0.5 pl-0.5 pr-1">
                               <Avatar name={h.profile?.full_name ?? '?'} url={h.profile?.avatar_url} size={20} />

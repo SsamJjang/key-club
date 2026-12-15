@@ -323,7 +323,7 @@ export default function EventSchedule({
                   <button
                     type="button"
                     onClick={() => set({ custom_dates: value.custom_dates.filter((d) => d !== key) })}
-                    className="flex items-center gap-1.5 rounded-full border border-[var(--line)] py-1 pl-3 pr-2 text-xs font-medium transition hover:border-navy-300"
+                    className="flex items-center gap-1.5 rounded-lg border border-[var(--line)] py-1 pl-3 pr-2 text-xs font-medium transition hover:border-navy-300"
                     title={`Remove ${longDate(key)}`}
                   >
                     {longDate(key)}

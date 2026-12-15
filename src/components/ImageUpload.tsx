@@ -104,7 +104,7 @@ export default function ImageUpload({
           <>
             <img src={preview} alt="" className="size-full rounded-2xl object-cover opacity-60" />
             <div className="absolute inset-0 grid place-items-center">
-              <span className="flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-semibold text-white">
+              <span className="flex items-center gap-2 rounded-md bg-black/60 px-3 py-1.5 text-xs font-semibold text-white">
                 <span className="kc-spinner kc-spinner-inline" />
                 {STAGE_LABEL[stage ?? 'processing'] ?? 'Working…'}
               </span>
@@ -147,12 +147,6 @@ export default function ImageUpload({
             onClick={() => inputRef.current?.click()}
             className="flex size-full flex-col items-center justify-center gap-2 p-4 text-center"
           >
-            <span
-              aria-hidden
-              className="grid size-11 place-items-center rounded-full bg-navy-50 text-xl text-navy-600 transition group-hover:scale-105 dark:bg-navy-800 dark:text-navy-200"
-            >
-              🖼️
-            </span>
             <span className="text-sm font-semibold">
               {dragging ? 'Drop to upload' : 'Drop, paste, or click to upload'}
             </span>

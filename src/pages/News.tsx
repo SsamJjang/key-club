@@ -61,16 +61,16 @@ export default function News() {
       />
 
       <div className="mb-8 flex flex-wrap items-center gap-3">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-4">
           {FILTERS.map((f) => (
             <button
               key={f.key}
               type="button"
               onClick={() => setFilter(f.key)}
-              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+              className={`border-b-2 px-1 pb-1 text-sm font-medium transition ${
                 filter === f.key
-                  ? 'bg-navy-600 text-white'
-                  : 'border border-[var(--line)] muted hover:border-navy-300'
+                  ? 'border-current text-[var(--ink)]'
+                  : 'border-transparent muted hover:text-[var(--ink)]'
               }`}
             >
               {f.label}

@@ -26,10 +26,7 @@ export default function ProtectedRoute({
   if (!profile) {
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
-        <div className="text-4xl" aria-hidden>
-          🔒
-        </div>
-        <h1 className="mt-4 font-[family-name:var(--font-display)] text-2xl font-semibold">
+        <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold">
           Your membership is inactive
         </h1>
         <p className="mt-2 text-sm muted">

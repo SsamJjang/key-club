@@ -352,7 +352,7 @@ export default function QuickCreate({
                     type="button"
                     aria-pressed={audience === a.key}
                     onClick={() => setAudience(a.key)}
-                    className={`h-8 rounded-full border px-4 font-medium transition ${
+                    className={`h-8 rounded-lg border px-4 font-medium transition ${
                       audience === a.key
                         ? 'border-transparent bg-navy-100 text-navy-800 dark:bg-navy-700 dark:text-navy-50'
                         : 'border-[var(--line-strong)] hover:bg-[var(--surface-2)]'
@@ -418,7 +418,7 @@ export default function QuickCreate({
           <button
             type="button"
             onClick={() => moreOptions()}
-            className="h-9 rounded-full px-4 text-sm font-medium text-navy-600 transition hover:bg-[var(--surface-2)] dark:text-navy-200"
+            className="h-9 rounded-lg px-4 text-sm font-medium text-navy-600 transition hover:bg-[var(--surface-2)] dark:text-navy-200"
           >
             More options
           </button>
@@ -426,7 +426,7 @@ export default function QuickCreate({
             type="button"
             onClick={() => void save()}
             disabled={saving}
-            className="h-9 rounded-full bg-navy-600 px-6 text-sm font-medium text-white transition hover:bg-navy-700 disabled:opacity-60 dark:bg-navy-300 dark:text-navy-950"
+            className="h-9 rounded-lg bg-navy-600 px-6 text-sm font-medium text-white transition hover:bg-navy-700 disabled:opacity-60 dark:bg-navy-300 dark:text-navy-950"
           >
             {saving ? 'Saving…' : 'Save'}
           </button>

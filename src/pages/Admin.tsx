@@ -294,7 +294,7 @@ function PostsTab() {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <CategoryBadge category={p.category} />
-              {p.pinned && <span className="text-xs">📌</span>}
+              {p.pinned && <span className="tag tag-pinned">Pinned</span>}
               <span
                 className={`text-[11px] font-semibold uppercase tracking-wide ${
                   p.published ? 'text-emerald-600 dark:text-emerald-300' : 'muted'

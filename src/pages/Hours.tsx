@@ -101,7 +101,7 @@ export default function Hours() {
 
         <p className="mt-3 text-sm muted">
           {remaining === 0
-            ? `You’ve hit the ${goal}-hour goal. Thank you for showing up. 🎉`
+            ? `You’ve hit the ${goal}-hour goal. Thank you for showing up.`
             : `${remaining.toFixed(1)} hour${remaining === 1 ? '' : 's'} to go.`}
         </p>
       </section>
@@ -115,10 +115,8 @@ export default function Hours() {
             </p>
           </div>
           <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
-              fundraiserMet
-                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
-                : 'bg-gold-100 text-gold-600 dark:bg-gold-600/25 dark:text-gold-200'
+            className={`text-sm font-medium ${
+              fundraiserMet ? 'text-emerald-700 dark:text-emerald-300' : 'text-gold-600 dark:text-gold-300'
             }`}
           >
             {fundraiserMet ? 'Done' : 'Still needed'}
@@ -187,7 +185,7 @@ export default function Hours() {
                   {formatHours(e.hours)}
                 </span>
                 {e.status !== 'approved' && (
-                  <span className="rounded-full bg-gold-100 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-gold-600 dark:bg-gold-600/25 dark:text-gold-200">
+                  <span className="text-xs font-medium capitalize text-gold-600 dark:text-gold-300">
                     {e.status}
                   </span>
                 )}

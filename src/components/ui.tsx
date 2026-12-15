@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { initials } from '../lib/format'
-import { HOURS_KIND_LABEL, type Category, type HoursKind, type Role } from '../lib/types'
+import { CATEGORY_LABEL, HOURS_KIND_LABEL, ROLE_LABEL, type Category, type HoursKind, type Role } from '../lib/types'
 
 export function Avatar({
   name,
@@ -35,58 +35,30 @@ export function Avatar({
   )
 }
 
-const CATEGORY_STYLE: Record<Category, string> = {
-  news: 'bg-navy-100 text-navy-700 dark:bg-navy-800 dark:text-navy-100',
-  notice: 'bg-gold-100 text-gold-600 dark:bg-gold-600/25 dark:text-gold-200',
-  event: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200',
-  meeting: 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200',
-}
+/** Plain label text — the site uses no pills. */
+const LABEL = 'text-xs font-medium'
 
 export function CategoryBadge({ category }: { category: Category }) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${CATEGORY_STYLE[category]}`}
-    >
-      {category}
-    </span>
-  )
+  return <span className={`${LABEL} muted`}>{CATEGORY_LABEL[category]}</span>
 }
 
 export function RoleBadge({ role }: { role: Role }) {
   if (role === 'member') return null
-  return (
-    <span className="inline-flex items-center rounded-full bg-gold-200 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-gold-600 dark:bg-gold-500/25 dark:text-gold-200">
-      {role}
-    </span>
-  )
+  return <span className={`${LABEL} text-gold-600 dark:text-gold-300`}>{ROLE_LABEL[role]}</span>
 }
 
 export function KindTag({ kind }: { kind: HoursKind }) {
   return (
-    <span
-      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-        kind === 'external'
-          ? 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'
-          : 'bg-[var(--surface)] muted'
-      }`}
-    >
+    <span className={`${LABEL} shrink-0 ${kind === 'external' ? 'text-sky-700 dark:text-sky-300' : 'muted'}`}>
       {HOURS_KIND_LABEL[kind]}
     </span>
   )
 }
 
-/**
- * An elected seat — President, VP, and so on. Deliberately styled apart from
- * RoleBadge: that one is about permissions, this one is about the office.
- */
+/** An elected seat — President, VP, and so on. */
 export function BoardBadge({ label }: { label?: string | null }) {
   if (!label) return null
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-gold-300 bg-gold-100 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-gold-600 dark:border-gold-500/40 dark:bg-gold-500/20 dark:text-gold-200">
-      <span aria-hidden>★</span>
-      {label}
-    </span>
-  )
+  return <span className={`${LABEL} text-gold-600 dark:text-gold-300`}>{label}</span>
 }
 
 export function Spinner({ label = 'Loading' }: { label?: string }) {
@@ -99,20 +71,17 @@ export function Spinner({ label = 'Loading' }: { label?: string }) {
 }
 
 export function EmptyState({
-  icon = '📭',
   title,
   children,
 }: {
+  /** Ignored; kept so callers don't all change. */
   icon?: string
   title: string
   children?: ReactNode
 }) {
   return (
     <div className="card lanes flex flex-col items-center px-6 py-14 text-center">
-      <div className="grid size-14 place-items-center rounded-2xl bg-[var(--surface-2)] text-2xl" aria-hidden>
-        {icon}
-      </div>
-      <p className="display mt-4 text-2xl">{title}</p>
+      <p className="display text-2xl">{title}</p>
       {children && <p className="mt-2 text-sm muted max-w-sm mx-auto">{children}</p>}
     </div>
   )
@@ -219,10 +188,8 @@ export function FundraiserStatus({
         </div>
       </div>
       <span
-        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
-          met
-            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
-            : 'bg-gold-100 text-gold-600 dark:bg-gold-600/25 dark:text-gold-200'
+        className={`text-sm font-medium ${
+          met ? 'text-emerald-700 dark:text-emerald-300' : 'text-gold-600 dark:text-gold-300'
         }`}
       >
         {met ? 'Done' : 'Needed'}

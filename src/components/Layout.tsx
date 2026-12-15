@@ -46,7 +46,7 @@ function AccountMenu() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 rounded-full border border-[var(--line)] p-1 text-sm font-medium transition hover:border-[var(--line-strong)] sm:pr-3"
+        className="flex items-center gap-2 rounded-lg border border-[var(--line)] p-1 text-sm font-medium transition hover:border-[var(--line-strong)] sm:pr-3"
         aria-haspopup="menu"
         aria-expanded={open}
       >
@@ -59,7 +59,7 @@ function AccountMenu() {
             <p className="truncate font-semibold">{profile.full_name}</p>
             <p className="truncate text-xs muted">{profile.email}</p>
             {badge && (
-              <span className="tag mt-2 bg-gold-100 text-gold-600 dark:bg-gold-500/20 dark:text-gold-200">{badge}</span>
+              <span className="mt-1 block text-xs font-medium text-gold-600 dark:text-gold-300">{badge}</span>
             )}
           </div>
           <div className="my-1 border-t border-[var(--line)]" />
@@ -116,7 +116,7 @@ export default function Layout() {
             ))}
             {isAdmin && (
               <NavLink to="/admin" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <span className="tag bg-[image:var(--gold)] text-[var(--gold-ink)]">Admin</span>
+                Admin
               </NavLink>
             )}
           </nav>

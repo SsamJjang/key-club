@@ -224,7 +224,7 @@ export default function EventPopover({
 
         <div className="px-5 pb-2">
           <Row icon="swatch">
-            {event.pinned && <span className="tag tag-pinned mb-1.5">📌 Pinned</span>}
+            {event.pinned && <span className="tag tag-pinned mb-1.5">Pinned</span>}
             <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold leading-tight tracking-tight">{event.title}</h2>
             <p className="mt-1 muted">
               {dateLine}
@@ -380,7 +380,7 @@ function RsvpButton({
       onClick={onClick}
       disabled={disabled}
       aria-pressed={on}
-      className={`flex h-8 items-center gap-1 rounded-full border px-4 text-sm font-medium transition disabled:opacity-60 ${
+      className={`flex h-8 items-center gap-1 rounded-lg border px-4 text-sm font-medium transition disabled:opacity-60 ${
         on
           ? 'border-transparent bg-navy-100 text-navy-800 dark:bg-navy-700 dark:text-navy-50'
           : 'border-[var(--line-strong)] hover:bg-[var(--surface-2)]'

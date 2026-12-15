@@ -342,7 +342,7 @@ function GalleryView({ node, editor, getPos, updateAttributes, deleteNode }: Rea
       {/* ---- header -------------------------------------------------- */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] px-3 py-2">
         <span className="text-sm font-semibold">
-          🖼️ Gallery
+          Gallery
           <span className="ml-1.5 font-normal muted">
             {g.images.length} photo{g.images.length === 1 ? '' : 's'}
             {busy.length > 0 && ` · uploading ${busy.length}`}
@@ -500,7 +500,7 @@ function GalleryView({ node, editor, getPos, updateAttributes, deleteNode }: Rea
                         arrange('scatter', s)
                       }}
                     >
-                      🎲 Shuffle
+                      Shuffle
                     </button>
                   </div>
                 </Field>
@@ -569,9 +569,6 @@ function GalleryView({ node, editor, getPos, updateAttributes, deleteNode }: Rea
             onClick={() => fileRef.current?.click()}
             className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--line)] px-4 py-10 text-center transition hover:border-navy-300"
           >
-            <span className="text-3xl" aria-hidden>
-              {busy.length || expecting ? '⏳' : '🖼️'}
-            </span>
             <span className="text-sm font-semibold">
               {busy.length || expecting ? `Preparing ${Math.max(busy.length, expecting)} photos…` : 'Drop photos here, or click to choose'}
             </span>
@@ -825,7 +822,7 @@ function GalleryView({ node, editor, getPos, updateAttributes, deleteNode }: Rea
                 onClick={() => window.dispatchEvent(new CustomEvent(COVER_EVENT, { detail: sel.src }))}
                 title="Use this photo as the post's cover image"
               >
-                ★ Use as cover
+                Use as cover
               </button>
               <button
                 type="button"

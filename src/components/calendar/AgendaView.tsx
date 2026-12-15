@@ -74,7 +74,7 @@ export default function AgendaView({
                         type="button"
                         data-ec={colorOf(instance.event)}
                         onClick={(e) => onOpen(instance, e.currentTarget.getBoundingClientRect())}
-                        className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm transition sm:rounded-full hover:bg-[var(--surface-2)] ${
+                        className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm transition sm:rounded-lg hover:bg-[var(--surface-2)] ${
                           status === 'past' ? 'opacity-55' : ''
                         }`}
                       >
@@ -121,7 +121,7 @@ export default function AgendaView({
                 <Link
                   to={`/post/${event.slug}`}
                   data-ec={colorOf(event)}
-                  className="flex items-center gap-3 rounded-full px-3 py-2 text-sm transition hover:bg-[var(--surface-2)] sm:ml-24"
+                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition hover:bg-[var(--surface-2)] sm:ml-24"
                 >
                   <span className="ec-ring size-3 shrink-0 rounded-full" aria-hidden />
                   <span className="w-24 shrink-0 text-xs muted sm:w-36 sm:text-sm">Date TBA</span>

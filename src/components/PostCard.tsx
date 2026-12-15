@@ -48,8 +48,8 @@ export default function PostCard({ post, compact = false }: { post: Post; compac
               </div>
             )}
             {photos.length > 1 && (
-              <span className="absolute bottom-2.5 right-2.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
-                📷 {photos.length}
+              <span className="absolute bottom-2.5 right-2.5 rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">
+                {photos.length} photos
               </span>
             )}
           </div>
@@ -58,10 +58,10 @@ export default function PostCard({ post, compact = false }: { post: Post; compac
           <div className="flex flex-wrap items-center gap-2">
             <CategoryBadge category={post.category} />
             {post.pinned && (
-              <span className="tag tag-pinned">📌 Pinned</span>
+              <span className="tag tag-pinned">Pinned</span>
             )}
             {!post.published && (
-              <span className="rounded-full border border-dashed border-[var(--line)] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide muted">
+              <span className="tag text-gold-600 dark:text-gold-300">
                 Draft
               </span>
             )}
@@ -75,11 +75,11 @@ export default function PostCard({ post, compact = false }: { post: Post; compac
 
           {isEvent && when && (
             <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-navy-600 dark:text-navy-200">
-              <span>🗓️ {formatOccurrence(when, post.all_day)}</span>
+              <span>{formatOccurrence(when, post.all_day)}</span>
               {post.recurrence_note && (
-                <span className="muted font-normal">🔁 {post.recurrence_note}</span>
+                <span className="muted font-normal">{post.recurrence_note}</span>
               )}
-              {post.location && <span className="muted font-normal">📍 {post.location}</span>}
+              {post.location && <span className="muted font-normal">{post.location}</span>}
             </p>
           )}
 

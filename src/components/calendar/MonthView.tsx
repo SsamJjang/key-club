@@ -202,7 +202,7 @@ export function Chip({
         e.stopPropagation()
         onOpen(instance, e.currentTarget.getBoundingClientRect())
       }}
-      title={`${instance.event.pinned ? '📌 ' : ''}${instance.allDay ? '' : `${shortTime(instance.start)} `}${instance.event.title}`}
+      title={`${instance.allDay ? '' : `${shortTime(instance.start)} `}${instance.event.title}`}
       style={{ height: height - 2, marginBottom: 2 }}
       className={`flex w-full min-w-0 items-center gap-1.5 rounded text-left transition ${
         narrow ? 'px-0.5 text-[10px]' : 'px-1.5 text-xs'

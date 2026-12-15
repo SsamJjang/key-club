@@ -149,8 +149,8 @@ export default function MyProfile() {
             <h2 className="label">Appearance</h2>
             <div className="mt-3 inline-flex rounded-xl border border-[var(--line)] p-1">
               {[
-                { value: false, label: '☀️ Light' },
-                { value: true, label: '🌙 Dark' },
+                { value: false, label: 'Light' },
+                { value: true, label: 'Dark' },
               ].map((opt) => (
                 <button
                   key={opt.label}

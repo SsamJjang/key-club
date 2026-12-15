@@ -176,7 +176,7 @@ export default function CoverField({
         <div className="relative overflow-hidden rounded-2xl" style={{ aspectRatio: '2' }}>
           <img src={preview} alt="" className="size-full object-cover opacity-50 blur-[1px]" />
           <div className="absolute inset-0 grid place-items-center">
-            <span className="flex items-center gap-2 rounded-full bg-black/65 px-4 py-2 text-sm font-semibold text-white backdrop-blur">
+            <span className="flex items-center gap-2 rounded-md bg-black/65 px-4 py-2 text-sm font-semibold text-white backdrop-blur">
               <span className="kc-spinner kc-spinner-inline" />
               {STAGE[stage ?? 'processing'] ?? 'Working…'}
             </span>
@@ -203,7 +203,7 @@ export default function CoverField({
                   style={{ objectPosition: `${fx}% ${fy}%` }}
                 />
                 <div className="kc-thirds pointer-events-none absolute inset-0" aria-hidden />
-                <span className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-black/65 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
+                <span className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md bg-black/65 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
                   Drag the photo to reposition
                 </span>
               </>
