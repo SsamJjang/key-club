@@ -21,6 +21,8 @@ interface Batch {
 
 const PAGE = 40
 
+const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+
 const kindOf = (h: HoursEntry): HoursKind => h.kind ?? 'internal'
 
 const monthOf = (day: string) =>
@@ -28,8 +30,11 @@ const monthOf = (day: string) =>
 
 export default function HoursLog({
   entries,
+  roster,
   onChanged,
 }: {
+  /** Everyone, so the totals export lists members with no hours too. */
+  roster: { id: string; full_name: string }[]
   entries: HoursEntry[]
   onChanged: () => Promise<void> | void
 }) {
@@ -105,8 +110,38 @@ export default function HoursLog({
     void run(supabase.from('hours_log').update({ kind: next }).in('id', b.rows.map((r) => r.id)))
   }
 
+  function download(lines: string[], name: string) {
+    // BOM so Excel reads it as UTF-8.
+    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${name}${from ? `-from-${from}` : ''}${to ? `-to-${to}` : ''}.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  /** One row per member: approved internal hours in the date range, hours and minutes apart. */
+  function exportTotals() {
+    const minutes = new Map<string, number>()
+    for (const h of entries) {
+      if (kindOf(h) !== 'internal' || h.status !== 'approved') continue
+      if ((from && h.served_on < from) || (to && h.served_on > to)) continue
+      minutes.set(h.user_id, (minutes.get(h.user_id) ?? 0) + Number(h.hours) * 60)
+    }
+    const unit = (n: number, word: string) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '')
+    const rows = [...roster]
+      .sort((a, b) => a.full_name.localeCompare(b.full_name))
+      .map((m) => {
+        const total = Math.round(minutes.get(m.id) ?? 0)
+        return [m.full_name, unit(Math.floor(total / 60), 'hour'), unit(total % 60, 'minute')]
+      })
+    download(
+      [['Name', 'Hours', 'Minutes'], ...rows].map((r) => r.map(cell).join(',')),
+      'internal-hours',
+    )
+  }
+
   function exportCsv() {
-    const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
     const lines = [
       ['Date', 'Member', 'Hours', 'Type', 'What', 'Event', 'Status', 'Logged'].map(cell).join(','),
       ...filtered.map((h) =>
@@ -124,26 +159,26 @@ export default function HoursLog({
           .join(','),
       ),
     ]
-    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `hours-log${from ? `-from-${from}` : ''}${to ? `-to-${to}` : ''}.csv`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    download(lines, 'hours-log')
   }
 
   return (
     <section className="min-w-0">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h3 className="font-[family-name:var(--font-display)] text-lg font-semibold">All logs</h3>
-        <button
-          type="button"
-          className="text-xs font-semibold text-navy-600 hover:underline disabled:opacity-40 dark:text-navy-200"
-          onClick={exportCsv}
-          disabled={filtered.length === 0}
-        >
-          Export CSV
-        </button>
+        <div className="flex gap-4 text-xs font-semibold text-navy-600 dark:text-navy-200">
+          <button type="button" className="hover:underline" onClick={exportTotals}>
+            Export totals
+          </button>
+          <button
+            type="button"
+            className="hover:underline disabled:opacity-40"
+            onClick={exportCsv}
+            disabled={filtered.length === 0}
+          >
+            Export all
+          </button>
+        </div>
       </div>
 
       <div className="space-y-2">

@@ -326,7 +326,7 @@ export default function HoursTab() {
         </button>
       </form>
 
-      <HoursLog entries={log} onChanged={load} />
+      <HoursLog entries={log} roster={profiles} onChanged={load} />
     </div>
   )
 }
