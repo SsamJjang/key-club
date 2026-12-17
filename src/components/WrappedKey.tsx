@@ -28,7 +28,6 @@ const GYR = 112
 const TAP_MS = 320
 const TAP_PX = 7
 
-const ease = 'cubic-bezier(.65,0,.35,1)'
 
 export default function WrappedKey() {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -244,22 +243,37 @@ export default function WrappedKey() {
       // A gentle arc: overshoot upwards on the way to the middle.
       const bx = (key.x + mx) / 2 + (my - key.y) * 0.18, by = Math.min(key.y, my) - Math.min(W, H) * 0.12
 
+      // One continuous motion: the key arcs to the middle, spinning the
+      // whole time and growing the whole time, and fades as it passes
+      // through the screen. Rotation and scale are proportional to the
+      // keyframe offset, so the single easing curve sets its pace from start
+      // to finish with no stop or restart.
+      const SPIN = dir * Math.PI * 3.4
+      const pose = (o: number, x: number, y: number) =>
+        at(x, y, a0 + SPIN * o, key.S + (big * 2.8 - key.S) * o)
       const flight = reduce
-        ? [
-            { transform: at(key.x, key.y, a0, key.S), opacity: 1 },
-            { transform: at(mx, my, 0, big), opacity: 1 },
-          ]
+        ? [{ transform: pose(0, key.x, key.y) }, { transform: pose(1, mx, my) }]
         : [
-            { transform: at(key.x, key.y, a0, key.S), offset: 0 },
-            { transform: at(bx, by, a0 + dir * Math.PI * 1.3, (key.S + big) * 0.45), offset: 0.45 },
-            { transform: at(mx, my, dir * Math.PI * 2 * 1.5, big), offset: 1 },
+            { transform: pose(0, key.x, key.y), offset: 0 },
+            { transform: pose(0.28, bx, by), offset: 0.28 },
+            { transform: pose(0.55, mx, my), offset: 0.55 },
+            { transform: pose(1, mx, my), offset: 1 },
           ]
-      const FLY = reduce ? 300 : 900
+      const DUR = reduce ? 500 : 2200
+      const curve = 'cubic-bezier(.42,0,.18,1)'
       const anims: Animation[] = []
       keys.forEach(el => {
         const i = Number(el.dataset.i)
-        el.style.opacity = i ? String(0.34 - i * 0.09) : '1'
-        anims.push(el.animate(flight, { duration: FLY, delay: i * 34, easing: ease, fill: 'both' }))
+        const op = i ? 0.34 - i * 0.09 : 1
+        const opts = { duration: DUR, delay: i * 34, easing: curve, fill: 'both' as const }
+        anims.push(el.animate(flight, opts))
+        // Trail ghosts thin out early; the key itself fades over the last half.
+        el.animate(
+          i
+            ? [{ opacity: op }, { opacity: op, offset: 0.3 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }]
+            : [{ opacity: 1 }, { opacity: 1, offset: 0.48 }, { opacity: 0 }],
+          opts,
+        )
       })
       if (!reduce) {
         swirl.animate(
@@ -275,25 +289,9 @@ export default function WrappedKey() {
         { duration: reduce ? 250 : 900, delay: reduce ? 0 : 640, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' },
       )
 
-      // Then the key turns in the lock and slowly swells and fades away,
-      // like it's passing through the screen towards you.
-      let swelling: () => void = () => {}
-      const swell = new Promise<void>(r => (swelling = r))
-      const turn = (async () => {
-        await anims[anims.length - 1].finished
-        // The grow-and-fade starts 35% in; Wrapped comes up under it from there.
-        setTimeout(() => swelling(), reduce ? 0 : 1300 * 0.35)
-        layer.querySelectorAll('.ghost').forEach(g => g.remove())
-        const k = keys[keys.length - 1]
-        await k.animate(
-          [
-            { transform: at(mx, my, 0, big), opacity: 1, offset: 0, easing: ease },
-            { transform: at(mx, my, -Math.PI / 2, big * 1.05), opacity: 1, offset: 0.35, easing: 'cubic-bezier(.3,0,.2,1)' },
-            { transform: at(mx, my, -Math.PI / 2 - 0.12, big * 2.6), opacity: 0, offset: 1 },
-          ],
-          { duration: reduce ? 200 : 1300, fill: 'forwards' },
-        ).finished
-      })()
+      // Wrapped starts coming up under the key once it's well into its fade.
+      const swell = new Promise<void>(r => setTimeout(r, DUR * 0.55))
+      const turn = anims[anims.length - 1].finished.then(() => {})
 
       void Promise.all([holeIn.finished, swell, data]).then(async () => {
         // The story is built from the warm cache on its first render, so it
