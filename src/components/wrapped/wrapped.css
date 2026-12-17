@@ -387,3 +387,13 @@
 .kcw .s-month .col.peak i { background: var(--yellow); box-shadow: 5px 5px 0 #000; }
 .kcw .s-chapter .dots i:nth-child(7n + 3) { background: var(--blue); }
 .kcw .s-chapter .dots i:nth-child(11n + 5) { background: var(--lime); }
+/* Final card fits the phone: smaller photo, tighter rows, a shorter chart. */
+.kcw .share { min-height: 0; padding: 16px 16px 14px; }
+.kcw .share-top { margin-bottom: 12px; }
+.kcw .share .pic { width: 84px; height: 84px; font-size: 34px; }
+.kcw .stats { margin-top: 14px; gap: 10px 12px; }
+.kcw .stats div b { font-size: 26px; }
+.kcw .stats div b.txt { font-size: 19px; }
+.kcw .spark { padding-top: 12px; }
+.kcw .spark-bars { height: 58px; }
+.kcw .share.tight .spark { display: none; }

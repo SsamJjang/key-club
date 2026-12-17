@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { Body } from './props/body'
 import { createPortal } from 'react-dom'
 
 /* ------------------------------------------------------------------------
@@ -64,37 +65,10 @@ for (let ux = 0; ux <= 60; ux += 5) {
   for (let uy = -half; uy <= half + 0.01; uy += 5) BLADE.push([ux, uy])
 }
 
-class Shovel {
-  x = 0
-  y = 0
-  a = 0
-  vx = 0
-  vy = 0
-  w = 0
-  S = 0.8
-  I = 1
-  still = 0
-  sleeping = false
-  placed = false
-  drag: { id: number; lx: number; ly: number; tx: number; ty: number } | null = null
-
-  setScale(S: number) {
-    this.S = S
-    this.I = (88 * S) ** 2
-  }
-
-  /** Unit point → world. */
-  world(ux: number, uy: number): [number, number] {
-    const c = Math.cos(this.a), s = Math.sin(this.a)
-    const lx = (ux - COMX) * this.S, ly = uy * this.S
-    return [this.x + c * lx - s * ly, this.y + s * lx + c * ly]
-  }
-
-  /** World point → units. */
-  local(px: number, py: number): [number, number] {
-    const c = Math.cos(this.a), s = Math.sin(this.a)
-    const dx = px - this.x, dy = py - this.y
-    return [(c * dx + s * dy) / this.S + COMX, (-s * dx + c * dy) / this.S]
+class Shovel extends Body {
+  constructor() {
+    super(COMX, 0, HULL, 88)
+    this.S = 0.8
   }
 
   hit(px: number, py: number, padPx: number) {
@@ -107,112 +81,9 @@ class Shovel {
     return false
   }
 
-  /** Velocity of a world point fixed to the shovel. */
-  pointVel(px: number, py: number): [number, number] {
-    const rx = px - this.x, ry = py - this.y
-    return [this.vx - this.w * ry, this.vy + this.w * rx]
-  }
-
   /** Stand it in the corner, blade on the floor, grip against the wall. */
   place(W: number, floor: number) {
-    this.a = -1.22
-    this.x = 0
-    this.y = 0
-    let maxX = -Infinity, maxY = -Infinity
-    for (const [ux, uy] of HULL) {
-      const [px, py] = this.world(ux, uy)
-      maxX = Math.max(maxX, px)
-      maxY = Math.max(maxY, py)
-    }
-    this.x = W - 2 - maxX
-    this.y = floor - 0.5 - maxY
-    this.vx = this.vy = this.w = 0
-    this.placed = true
-    this.sleeping = false
-  }
-
-  step(dt: number, W: number, floor: number) {
-    if (this.sleeping && !this.drag) return
-    const n = 8, h = dt / n
-    const G = 1700, K = 900, C = 30
-    for (let k = 0; k < n; k++) {
-      const c = Math.cos(this.a), s = Math.sin(this.a)
-      let fx = 0, fy = G, tq = 0
-      if (this.drag) {
-        const rx = c * this.drag.lx - s * this.drag.ly
-        const ry = s * this.drag.lx + c * this.drag.ly
-        const vpx = this.vx - this.w * ry, vpy = this.vy + this.w * rx
-        const Fx = K * (this.drag.tx - (this.x + rx)) - C * vpx
-        const Fy = K * (this.drag.ty - (this.y + ry)) - C * vpy
-        fx += Fx
-        fy += Fy
-        tq += rx * Fy - ry * Fx
-      }
-      this.vx += fx * h
-      this.vy += fy * h
-      this.w += (tq / this.I) * h
-      const ld = this.drag ? 0.5 : 0.15
-      this.vx *= 1 - ld * h
-      this.vy *= 1 - ld * h
-      this.w *= 1 - (this.drag ? 1.4 : 0.9) * h
-      const sp = Math.hypot(this.vx, this.vy)
-      if (sp > 5000) {
-        this.vx *= 5000 / sp
-        this.vy *= 5000 / sp
-      }
-      this.w = Math.max(-45, Math.min(45, this.w))
-      this.x += this.vx * h
-      this.y += this.vy * h
-      this.a += this.w * h
-      this.collide(W, floor)
-    }
-    if (!this.drag && Math.hypot(this.vx, this.vy) < 8 && Math.abs(this.w) < 0.08) {
-      this.still += dt
-      if (this.still > 0.7) {
-        this.sleeping = true
-        this.vx = this.vy = this.w = 0
-      }
-    } else {
-      this.still = 0
-    }
-  }
-
-  private collide(W: number, floor: number) {
-    for (const [ux, uy] of HULL) {
-      const [px, py] = this.world(ux, uy)
-      this.contact(px, py, 0, -1, py - floor)
-      this.contact(px, py, 1, 0, -px)
-      this.contact(px, py, -1, 0, px - W)
-      this.contact(px, py, 0, 1, -py)
-    }
-  }
-
-  private contact(px: number, py: number, nx: number, ny: number, pen: number) {
-    if (pen <= 0) return
-    this.x += nx * pen
-    this.y += ny * pen
-    const rx = px - this.x, ry = py - this.y
-    let vpx = this.vx - this.w * ry, vpy = this.vy + this.w * rx
-    const vn = vpx * nx + vpy * ny
-    if (vn >= 0) return
-    const rn = rx * ny - ry * nx
-    const e = vn < -160 ? 0.28 : 0
-    const j = (-(1 + e) * vn) / (1 + (rn * rn) / this.I)
-    this.vx += j * nx
-    this.vy += j * ny
-    this.w += (rn * j) / this.I
-    // Friction along the wall.
-    const tx = -ny, ty = nx
-    vpx = this.vx - this.w * ry
-    vpy = this.vy + this.w * rx
-    const vt = vpx * tx + vpy * ty
-    const rt = rx * ty - ry * tx
-    let jt = -vt / (1 + (rt * rt) / this.I)
-    const max = 0.55 * j
-    jt = Math.max(-max, Math.min(max, jt))
-    this.vx += jt * tx
-    this.vy += jt * ty
-    this.w += (rt * jt) / this.I
+    this.settle(-1.22, W, floor, 'right')
   }
 
   draw(ctx: CanvasRenderingContext2D, dark: boolean) {
@@ -589,7 +460,7 @@ class Winter {
   }
 
   private onDown = (e: PointerEvent) => {
-    if (this.shovel.drag || (e.pointerType === 'mouse' && e.button !== 0)) return
+    if (e.defaultPrevented || this.shovel.drag || (e.pointerType === 'mouse' && e.button !== 0)) return
     if (!this.shovel.hit(e.clientX, e.clientY, e.pointerType === 'touch' ? 16 : 6)) return
     e.preventDefault()
     e.stopPropagation()

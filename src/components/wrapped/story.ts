@@ -32,11 +32,11 @@ function summaryLists(W: WrappedData) {
     .map((h, i) => ({ h, i }))
     .filter(m => m.h > 0)
     .sort((a, b) => b.h - a.h)
-    .slice(0, 5)
+    .slice(0, 3)
   const lists: string[] = []
   if (W.topEvents.length) lists.push(`<div>
           <h4>Top events</h4>
-          <ol>${W.topEvents.map((e, k) => `<li><span>${k + 1}</span>${esc(e.title)}</li>`).join('')}</ol>
+          <ol>${W.topEvents.slice(0, 3).map((e, k) => `<li><span>${k + 1}</span>${esc(e.title)}</li>`).join('')}</ol>
         </div>`)
   if (busiest.length) lists.push(`<div>
           <h4>Busiest months</h4>
@@ -206,15 +206,21 @@ function cards(W: WrappedData): string[] {
   return out
 }
 
-// Marker scribbles: a star, a loop, a squiggle, an arrow, a burst. Each with
-// where it sits on its slide.
-const DOODLES: [string, string][] = [
-  ['M80 12l16 44 46 2-36 28 13 46-39-27-39 27 13-46-36-28 46-2z', 'right:-20px; top:96px; transform:rotate(12deg)'],
-  ['M20 90c10-50 90-70 110-30s-40 80-80 60S30 40 90 30s60 40 40 70', 'right:-30px; bottom:120px; transform:rotate(-8deg)'],
-  ['M10 80c15-30 30 30 45 0s30 30 45 0 30 30 45 0', 'left:-14px; bottom:60px; transform:rotate(-6deg)'],
-  ['M20 130C40 70 80 40 140 30M140 30l-30-4M140 30l-10 28', 'right:6px; top:110px; transform:rotate(4deg)'],
-  ['M80 10v40M80 110v40M10 80h40M110 80h40M30 30l28 28M102 102l28 28M130 30l-28 28M58 102l-28 28', 'left:-30px; top:120px; transform:scale(.8) rotate(10deg)'],
-]
+// Marker scribbles, placed per slide where they stay clear of the words.
+// The dense slides (top events, the final card) get none.
+const STAR = 'M80 12l16 44 46 2-36 28 13 46-39-27-39 27 13-46-36-28 46-2z'
+const LOOP = 'M20 90c10-50 90-70 110-30s-40 80-80 60S30 40 90 30s60 40 40 70'
+const WAVE = 'M10 80c15-30 30 30 45 0s30 30 45 0 30 30 45 0'
+const BURST = 'M80 10v40M80 110v40M10 80h40M110 80h40M30 30l28 28M102 102l28 28M130 30l-28 28M58 102l-28 28'
+const DOODLES: Record<string, [string, string]> = {
+  's-intro': [STAR, 'right:-20px; top:96px; transform:rotate(12deg)'],
+  's-hours': [LOOP, 'right:-30px; bottom:120px; transform:rotate(-8deg)'],
+  's-events': [WAVE, 'left:-14px; bottom:60px; transform:rotate(-6deg)'],
+  's-buddy': [BURST, 'left:-34px; top:110px; transform:scale(.7) rotate(10deg)'],
+  's-month': [WAVE, 'left:-20px; top:52%; transform:scale(.8) rotate(-4deg)'],
+  's-persona': [STAR, 'right:-34px; bottom:90px; transform:scale(.8) rotate(-14deg)'],
+  's-chapter': [BURST, 'right:-40px; top:150px; transform:scale(.6)'],
+}
 
 const PAUSE = '<path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z"/>'
 const PLAY = '<path d="M8 5v14l11-7z"/>'
@@ -245,11 +251,21 @@ export function mountStory(root: HTMLElement, W: WrappedData, onClose: () => voi
   const pauseIco = $<SVGElement>('[data-act="pause"] svg')
   const slides = [...root.querySelectorAll<HTMLElement>('.slide')]
   // Grain on every slide (and the final card), plus one hand-drawn doodle each.
-  slides.forEach((sl, i) => {
-    const [d, pos] = DOODLES[i % DOODLES.length]
-    sl.insertAdjacentHTML('afterbegin', `<i class="grain"></i><svg class="doodle" style="${pos}" viewBox="0 0 160 160" aria-hidden="true"><path d="${d}"/></svg>`)
+  slides.forEach(sl => {
+    const kind = [...sl.classList].find(c => c in DOODLES)
+    const doodle = kind ? DOODLES[kind] : null
+    sl.insertAdjacentHTML('afterbegin', '<i class="grain"></i>' + (doodle ? `<svg class="doodle" style="${doodle[1]}" viewBox="0 0 160 160" aria-hidden="true"><path d="${doodle[0]}"/></svg>` : ''))
   })
-  root.querySelector('.share')?.insertAdjacentHTML('afterbegin', '<i class="grain"></i>')
+  const share = root.querySelector<HTMLElement>('.share')
+  share?.insertAdjacentHTML('afterbegin', '<i class="grain"></i>')
+  // On a short screen the "Your year" chart is the first thing to go, so the
+  // stats never get cut off.
+  const fit = () => {
+    if (!share) return
+    share.classList.remove('tight')
+    if (share.scrollHeight > share.clientHeight + 1) share.classList.add('tight')
+  }
+  window.addEventListener('resize', fit)
   const barsEl = $<HTMLElement>('.bars')
   barsEl.innerHTML = slides.map(() => '<div class="bar"><i></i></div>').join('')
   const fills = [...barsEl.querySelectorAll<HTMLElement>('i')]
@@ -287,6 +303,7 @@ export function mountStory(root: HTMLElement, W: WrappedData, onClose: () => voi
     const s = slides[n]
     void s.offsetWidth // restart transitions on re-entry
     s.classList.add('active')
+    if (s.contains(share)) requestAnimationFrame(fit)
     cur = n
     onSlide?.(n)
     elapsed = 0
@@ -369,6 +386,7 @@ export function mountStory(root: HTMLElement, W: WrappedData, onClose: () => voi
     cancelAnimationFrame(raf)
     timers.forEach(clearTimeout)
     document.removeEventListener('keydown', onKey)
+    window.removeEventListener('resize', fit)
     root.innerHTML = ''
   }
 }

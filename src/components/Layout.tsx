@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Avatar } from './ui'
 import { LogoWordmark } from './Logo'
+import WrappedKey from './WrappedKey'
 import Christmas, { isSnowSeason, setSnow, useSnow } from './Christmas'
 
 const LINKS = [
@@ -182,6 +183,7 @@ export default function Layout() {
       </nav>
 
       {isSnowSeason() && <Christmas />}
+      <WrappedKey />
     </div>
   )
 }

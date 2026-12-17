@@ -281,3 +281,38 @@ export async function loadWrapped(me: Profile, year: number): Promise<WrappedDat
     chapterHours: Math.round(totals.reduce((n, t) => n + Number(t.approved_hours), 0)),
   }
 }
+
+/** Early in the year, Wrapped still means last year. */
+export const wrappedYear = () => {
+  const now = new Date()
+  return now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear()
+}
+
+// One build per person per session. The page reads it back instead of
+// starting over, and the key in the corner warms it before the transition.
+const built = new Map<string, WrappedData>()
+const building = new Map<string, Promise<WrappedData>>()
+
+export const cachedWrapped = (id: string, year: number) => built.get(`${id}:${year}`) ?? null
+
+export function getWrapped(me: Profile, year: number): Promise<WrappedData> {
+  const key = `${me.id}:${year}`
+  const hit = built.get(key)
+  if (hit) return Promise.resolve(hit)
+  let p = building.get(key)
+  if (!p) {
+    p = loadWrapped(me, year).then(
+      d => {
+        built.set(key, d)
+        building.delete(key)
+        return d
+      },
+      e => {
+        building.delete(key)
+        throw e
+      },
+    )
+    building.set(key, p)
+  }
+  return p
+}

@@ -1,19 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { loadWrapped, type WrappedData } from '../lib/wrapped'
+import { cachedWrapped, getWrapped, wrappedYear, type WrappedData } from '../lib/wrapped'
 import { mountStory } from '../components/wrapped/story'
 import '../components/wrapped/wrapped.css'
 
-/** Early in the year, Wrapped still means last year. */
-const wrappedYear = () => {
-  const now = new Date()
-  return now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear()
-}
-
-// Kept for the session: leaving Wrapped and coming back picks up where you
-// were instead of rebuilding and starting over.
-const cache = new Map<string, WrappedData>()
 const slideKey = (id: string, year: number) => `kc-wrapped-slide:${id}:${year}`
 
 export default function Wrapped() {
@@ -21,7 +12,7 @@ export default function Wrapped() {
   const navigate = useNavigate()
   const root = useRef<HTMLDivElement>(null)
   const year = wrappedYear()
-  const [data, setData] = useState<WrappedData | null>(() => (profile ? cache.get(`${profile.id}:${year}`) ?? null : null))
+  const [data, setData] = useState<WrappedData | null>(() => (profile ? cachedWrapped(profile.id, year) : null))
   const [error, setError] = useState<string | null>(null)
 
   // Keyed on the id, not the profile object: a token refresh (switching tabs)
@@ -32,17 +23,9 @@ export default function Wrapped() {
   useEffect(() => {
     const me = profileRef.current
     if (!id || !me) return
-    const hit = cache.get(`${id}:${year}`)
-    if (hit) {
-      setData(hit)
-      return
-    }
     let live = true
-    loadWrapped(me, year)
-      .then(d => {
-        cache.set(`${id}:${year}`, d)
-        if (live) setData(d)
-      })
+    getWrapped(me, year)
+      .then(d => live && setData(d))
       .catch(e => {
         console.error('Could not build Wrapped', e)
         if (live) setError('Couldn’t load your Wrapped. Try again in a bit.')
