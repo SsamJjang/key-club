@@ -14,6 +14,7 @@ import MyProfile from './pages/MyProfile'
 import Hours from './pages/Hours'
 import Admin from './pages/Admin'
 import Absent from './pages/Absent'
+import Wrapped from './pages/Wrapped'
 import { EmptyState, Spinner } from './components/ui'
 
 // The rich text editor pulls in ProseMirror, which roughly triples the
@@ -31,6 +32,16 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
+
+          {/* Full-screen story, outside Layout: no header, nav or snow. */}
+          <Route
+            path="/wrapped"
+            element={
+              <ProtectedRoute>
+                <Wrapped />
+              </ProtectedRoute>
+            }
+          />
 
           <Route
             element={

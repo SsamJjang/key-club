@@ -386,7 +386,9 @@ type Rope = {
 }
 /** How a string is hung: hook positions along it and the slack left in each span. */
 type Plan = { key: string; hx: number[]; hy: number[]; slack: number[] }
-type Str = { rope: Rope; hooks: number[]; y: number; clip: boolean }
+// Card strings live in document coordinates (ox/oy = the scroll offset to
+// subtract when drawing), so scrolling doesn't yank their hooks around.
+type Str = { rope: Rope; hooks: number[]; y: number; clip: boolean; ox: number; oy: number }
 
 function rng(seed: number) {
   let a = seed >>> 0 || 1
@@ -402,7 +404,7 @@ function rng(seed: number) {
  * Hang a string the way a person would: hooks at uneven gaps, most spans
  * pulled fairly snug, some left to droop, and now and then a long swag.
  */
-function planString(x0: number, x1: number, seed: number, minGap: number, maxGap: number, maxSlack: number): Omit<Plan, 'key'> {
+function planString(x0: number, x1: number, seed: number, minGap: number, maxGap: number, maxSlack: number, maxSag = Infinity): Omit<Plan, 'key'> {
   const r = rng(seed)
   const hx = [x0], hy = [0], slack: number[] = []
   let x = x0
@@ -413,7 +415,9 @@ function planString(x0: number, x1: number, seed: number, minGap: number, maxGap
     hy.push(0)
     const k = r()
     const s = k < 0.4 ? 0.015 + r() * 0.03 : k < 0.75 ? 0.06 + r() * 0.08 : 0.13 + r() * 0.1
-    slack.push(Math.min(maxSlack, s))
+    // Never deeper than maxSag: sag ≈ √(3·chord²·slack / 8).
+    const chord = next - x
+    slack.push(Math.min(maxSlack, s, (8 * maxSag * maxSag) / (3 * chord * chord)))
     x = next
   }
   return { hx, hy, slack }
@@ -467,6 +471,7 @@ type Info = {
   box: boolean
   visible: boolean
   radius: number
+  pad: number // top padding: how far a string may hang before it reaches content
   clips: Element[] // ancestors that clip it (overflow hidden/auto/clip)
   lights: boolean
   plan: Plan | null
@@ -532,6 +537,8 @@ class Winter {
 
   private pctx: CanvasRenderingContext2D
   private floorSurface: Surface | null = null
+  private lastScrollY: number | null = null
+  private scrollKick = 0
   private mo: MutationObserver
 
   /** canvas: fixed to the screen. pcanvas, inside page: scrolls with the document. */
@@ -686,10 +693,12 @@ class Winter {
     if (!info) {
       let box = false
       let radius = 0
+      let pad = 0
       const clips: Element[] = []
       if (!el.matches('input, textarea, select, [contenteditable]') && !el.closest('table, [role="grid"], .ProseMirror')) {
         const cs = getComputedStyle(el)
         radius = parseFloat(cs.borderTopLeftRadius) || 0
+        pad = parseFloat(cs.paddingTop) || 0
         const filled = cs.backgroundImage !== 'none' || alphaOf(cs.backgroundColor) > 0.08
         const bordered = parseFloat(cs.borderTopWidth) > 0.5 && alphaOf(cs.borderTopColor) > 0.1
         box = el.tagName === 'IMG' || el.classList.contains('card') || el.classList.contains('btn') || ((filled || bordered) && radius > 0)
@@ -707,6 +716,7 @@ class Winter {
         box,
         visible: true,
         radius,
+        pad,
         clips,
         lights: el.classList.contains('card') && g() < 0.4,
         plan: null,
@@ -729,13 +739,16 @@ class Winter {
   private cardPlan(info: Info, w: number): Plan {
     const g = rng(info.seed)
     const style = g()
+    // Bulbs hang ~14px below the wire, and the wire stretches a little under
+    // its own weight: leave that much room above the card's content.
+    const sag = Math.max(3, info.pad - 22)
     let plan: Omit<Plan, 'key'>
     if (style < 0.35) {
       // Wrapped round a corner: first hook partway down the side.
       const right = g() < 0.5
       const reach = w * (0.45 + g() * 0.4)
-      plan = planString(0, reach, info.seed, 45, 130, 0.2)
-      plan.hy[0] = 18 + g() * 50
+      plan = planString(0, reach, info.seed, 45, 130, 0.2, sag)
+      plan.hy[0] = Math.min(18 + g() * 50, Math.max(6, info.pad - 14))
       if (right) {
         plan.hx = plan.hx.map((x) => w - x)
         plan.hx.reverse()
@@ -745,10 +758,10 @@ class Winter {
     } else if (style < 0.7) {
       // A run along part of the top.
       const a = 16 + g() * 0.3 * w, b = w - 16 - g() * 0.3 * w
-      plan = b - a > 140 ? planString(a, b, info.seed, 50, 150, 0.18) : planString(16, w - 16, info.seed, 50, 150, 0.18)
+      plan = b - a > 140 ? planString(a, b, info.seed, 50, 150, 0.18, sag) : planString(16, w - 16, info.seed, 50, 150, 0.18, sag)
     } else {
       // Edge to edge, a few long lazy swags.
-      plan = planString(10, w - 10, info.seed, 90, 190, 0.22)
+      plan = planString(10, w - 10, info.seed, 90, 190, 0.22, sag)
     }
     return { key: String(Math.round(w)), ...plan }
   }
@@ -761,8 +774,12 @@ class Winter {
 
     // The page layer is pinned to the document at today's scroll position, so
     // when the browser scrolls ahead of us it carries the snow along exactly.
+    const sx = window.scrollX, sy = window.scrollY
+    // A scroll nudges the card strings a little — a sway, not a whip.
+    this.scrollKick = this.lastScrollY === null ? 0 : Math.max(-40, Math.min(40, sy - this.lastScrollY)) * 0.02
+    this.lastScrollY = sy
     const rootBottom = document.getElementById('root')?.getBoundingClientRect().bottom ?? this.H
-    this.page.style.transform = `translate(${window.scrollX}px, ${window.scrollY}px)`
+    this.page.style.transform = `translate(${sx}px, ${sy}px)`
     this.page.style.height = `${Math.max(0, Math.min(this.H, rootBottom))}px`
 
     const list: Surface[] = []
@@ -793,13 +810,13 @@ class Winter {
         this.seed(p)
         list.push({ part: p, left, top: r.top })
       }
-      if (info.lights && right - left >= 200 && r.top > this.bandTop - 60 && r.top < this.floor) {
+      if (info.lights && right - left >= 240 && r.height >= 110 && info.pad >= 20 && r.top > this.bandTop - 60 && r.top < this.floor) {
         const w = right - left
         if (info.plan?.key !== String(Math.round(w))) info.plan = this.cardPlan(info, w)
         const hooks: number[] = []
-        info.plan.hx.forEach((x, k) => hooks.push(left + x, r.top + 1 + info!.plan!.hy[k]))
+        info.plan.hx.forEach((x, k) => hooks.push(left + x + sx, r.top + 1 + info!.plan!.hy[k] + sy))
         info.rope = this.ropeFor(info.rope, info.plan, hooks, info.seed, PALETTES[info.seed % PALETTES.length])
-        strings.push({ rope: info.rope, hooks, y: r.top + 1, clip: true })
+        strings.push({ rope: info.rope, hooks, y: r.top + 1, clip: true, ox: sx, oy: sy })
       } else if (info.rope) {
         info.rope.live = false
       }
@@ -814,14 +831,19 @@ class Winter {
     list.push(this.floorSurface)
     this.surfaces = list
 
-    if (hr && hr.bottom > 0) {
-      const pk = String(this.W)
-      if (this.headerPlan?.key !== pk) this.headerPlan = { key: pk, ...planString(-14, this.W + 14, 20261225, 70, 190, 0.2) }
+    // On the calendar the toolbar sits right under the header, so no string there.
+    if (hr && hr.bottom > 0 && !location.pathname.startsWith('/events')) {
+      // Only as deep as the page's top padding, so titles stay clear.
+      const main = document.querySelector('main')
+      const room = main ? parseFloat(getComputedStyle(main).paddingTop) || 0 : 0
+      const sag = Math.max(3, room - 26)
+      const pk = `${this.W}|${sag}`
+      if (this.headerPlan?.key !== pk) this.headerPlan = { key: pk, ...planString(-14, this.W + 14, 20261225, 60, 190, 0.2, sag) }
       const y = hr.bottom - 1
       const hooks: number[] = []
       for (const x of this.headerPlan.hx) hooks.push(x, y)
       this.headerRope = this.ropeFor(this.headerRope, this.headerPlan, hooks, 3, PALETTES[0])
-      strings.push({ rope: this.headerRope, hooks, y, clip: false })
+      strings.push({ rope: this.headerRope, hooks, y, clip: false, ox: 0, oy: 0 })
     }
     this.strings = strings
   }
@@ -1007,7 +1029,8 @@ class Winter {
   }
 
   private simRope(s: Str, wind: number) {
-    const { rope: r, hooks } = s
+    const { rope: r, hooks, ox, oy } = s
+    const kick = s.clip ? this.scrollKick : 0
     const n = r.x.length
     const dt = this.dt
     const sh = this.shovel
@@ -1019,6 +1042,7 @@ class Winter {
         r.y[i] = r.py[i] = hooks[pin * 2 + 1]
         continue
       }
+      r.py[i] -= kick
       const vx = (r.x[i] - r.px[i]) * 0.985, vy = (r.y[i] - r.py[i]) * 0.985
       r.px[i] = r.x[i]
       r.py[i] = r.y[i]
@@ -1026,8 +1050,8 @@ class Winter {
       r.x[i] += vx + ax * dt * dt
       r.y[i] += vy + 900 * dt * dt
       // The shovel bats the wire along with it.
-      if (awake && sh.hit(r.x[i], r.y[i], 4)) {
-        const [svx, svy] = sh.pointVel(r.x[i], r.y[i])
+      if (awake && sh.hit(r.x[i] - ox, r.y[i] - oy, 4)) {
+        const [svx, svy] = sh.pointVel(r.x[i] - ox, r.y[i] - oy)
         r.x[i] += svx * dt
         r.y[i] += svy * dt
         r.px[i] = r.x[i] - svx * dt
@@ -1115,6 +1139,7 @@ class Winter {
     // Each unbroken run of ground is its own drift.
     let i = 0
     const path = new Path2D()
+    const crest = new Path2D() // just the top of the snow, for the outline
     let any = false
     while (i < n) {
       if (Number.isNaN(base[i])) {
@@ -1129,29 +1154,27 @@ class Winter {
         any = true
         path.moveTo(xs(i), gy(i) + 0.5)
         path.lineTo(xs(i), gy(i) - h[i])
+        crest.moveTo(xs(i), gy(i) - h[i])
         for (let k = i + 1; k <= j; k++) {
           const xm = (xs(k - 1) + xs(k)) / 2, ym = (gy(k - 1) - h[k - 1] + gy(k) - h[k]) / 2
           path.quadraticCurveTo(xs(k - 1), gy(k - 1) - h[k - 1], xm, ym)
+          crest.quadraticCurveTo(xs(k - 1), gy(k - 1) - h[k - 1], xm, ym)
         }
         path.lineTo(xs(j), gy(j) - h[j])
+        crest.lineTo(xs(j), gy(j) - h[j])
         for (let k = j; k >= i; k--) path.lineTo(xs(k), gy(k) + 0.5)
         path.closePath()
       }
       i = j + 1
     }
     if (!any) return
-    if (!dark) {
-      ctx.save()
-      ctx.translate(0, 1.3)
-      ctx.fillStyle = 'rgba(15,35,64,0.10)'
-      ctx.fill(path)
-      ctx.restore()
-    }
     ctx.fillStyle = dark ? '#e9eff8' : '#ffffff'
     ctx.fill(path)
-    ctx.lineWidth = 0.8
-    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.7)' : 'rgba(110,130,165,0.38)'
-    ctx.stroke(path)
+    // Only the crest gets a line: along the bottom it would double the box's
+    // own border and read as grime.
+    ctx.lineWidth = dark ? 0.8 : 0.7
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.7)' : 'rgba(140,160,192,0.5)'
+    ctx.stroke(crest)
   }
 
   private drawString(r: Rope, dark: boolean) {
@@ -1176,7 +1199,7 @@ class Winter {
     ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
     r.bulbs.forEach((b, k) => {
       const l = levels[k]
-      ctx.globalAlpha = l * (dark ? 0.22 : 0.12)
+      ctx.globalAlpha = l * (dark ? 0.22 : 0.05)
       ctx.drawImage(this.glows[colors[k]], r.x[b.i] - 46, r.y[b.i] - 30, 92, 92)
     })
     ctx.globalAlpha = 1
@@ -1222,7 +1245,7 @@ class Winter {
       ctx.ellipse(-1.5, 6.6, 0.6, 1.6, 0.3, 0, Math.PI * 2)
       ctx.fill()
       ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
-      ctx.globalAlpha = l * (dark ? 0.9 : 0.55)
+      ctx.globalAlpha = l * (dark ? 0.9 : 0.35)
       ctx.drawImage(this.glows[c], -16, -7, 32, 32)
       ctx.restore()
     })
@@ -1241,7 +1264,13 @@ class Winter {
     // this.ctx, so point it at the page layer for them.
     this.ctx = page
     for (const s of this.surfaces) if (s !== this.floorSurface) this.drawPile(s, dark)
-    for (const s of this.strings) if (s.clip) this.drawString(s.rope, dark)
+    for (const s of this.strings) {
+      if (!s.clip) continue
+      page.save()
+      page.translate(-s.ox, -s.oy)
+      this.drawString(s.rope, dark)
+      page.restore()
+    }
     this.ctx = fixed
 
     if (this.floorSurface) this.drawPile(this.floorSurface, dark)
