@@ -275,28 +275,37 @@ export default function WrappedKey() {
         { duration: reduce ? 250 : 900, delay: reduce ? 0 : 640, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' },
       )
 
-      // Then the key turns in the lock and drops away into the dark.
+      // Then the key turns in the lock and slowly swells and fades away,
+      // like it's passing through the screen towards you.
+      let swelling: () => void = () => {}
+      const swell = new Promise<void>(r => (swelling = r))
       const turn = (async () => {
         await anims[anims.length - 1].finished
+        // The grow-and-fade starts 35% in; Wrapped comes up under it from there.
+        setTimeout(() => swelling(), reduce ? 0 : 1300 * 0.35)
         layer.querySelectorAll('.ghost').forEach(g => g.remove())
         const k = keys[keys.length - 1]
         await k.animate(
           [
-            { transform: at(mx, my, 0, big), opacity: 1, filter: 'brightness(1)' },
-            { transform: at(mx, my, -Math.PI / 2, big * 0.92), opacity: 1, filter: 'brightness(1.35)', offset: 0.55 },
-            { transform: at(mx, my, -Math.PI / 2, big * 0.2), opacity: 0, filter: 'brightness(2)' },
+            { transform: at(mx, my, 0, big), opacity: 1, offset: 0, easing: ease },
+            { transform: at(mx, my, -Math.PI / 2, big * 1.05), opacity: 1, offset: 0.35, easing: 'cubic-bezier(.3,0,.2,1)' },
+            { transform: at(mx, my, -Math.PI / 2 - 0.12, big * 2.6), opacity: 0, offset: 1 },
           ],
-          { duration: reduce ? 200 : 620, easing: ease, fill: 'forwards' },
+          { duration: reduce ? 200 : 1300, fill: 'forwards' },
         ).finished
       })()
 
-      void Promise.all([holeIn.finished, turn, data]).then(async () => {
+      void Promise.all([holeIn.finished, swell, data]).then(async () => {
         // The story is built from the warm cache on its first render, so it
-        // appears straight away under the black; then the black lifts.
+        // appears straight away under the black. The black then lifts while
+        // the key is still swelling and fading over it.
         navRef.current('/wrapped')
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
         swirl.remove()
-        await layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 520, easing: 'ease-out', fill: 'forwards' }).finished
+        await Promise.all([
+          hole.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 760, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }).finished,
+          turn,
+        ])
         layer.remove()
       })
     }
