@@ -259,7 +259,7 @@
   }
 .kcw .share .bgshape { position: absolute; border-radius: 50%; }
 .kcw .share .b1 { width: 260px; height: 260px; right: -90px; top: -70px; background: var(--lime); }
-.kcw .share .b2 { width: 120px; height: 120px; right: -36px; bottom: 30px; background: var(--hot); animation: kcw-wobble 6s infinite ease-in-out; }
+.kcw .share .b2 { width: 120px; height: 120px; right: -44px; top: 46%; background: var(--hot); animation: kcw-wobble 6s infinite ease-in-out; }
 .kcw .share-top { position: relative; display: flex; gap: 14px; align-items: center; margin-bottom: 16px; }
 .kcw .share .pic {
     width: 112px; height: 112px; border-radius: 6px; background: #000;
@@ -267,14 +267,24 @@
   }
 .kcw .share .who { font-size: 26px; font-weight: 900; letter-spacing: -.04em; line-height: .95; }
 .kcw .share .who small { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0; opacity: .7; margin-top: 6px; }
-.kcw .cols { position: relative; display: grid; grid-template-columns: 1fr; gap: 12px; }
+.kcw .cols { position: relative; display: grid; grid-template-columns: 1fr; gap: 14px; }
+.kcw .cols.two { grid-template-columns: 1.35fr 1fr; }
 .kcw .cols h4 { font-size: 13px; font-weight: 800; margin-bottom: 6px; }
 .kcw .cols ol { list-style: none; display: grid; gap: 3px; }
 .kcw .cols li { font-size: 15px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kcw .cols li span { opacity: .55; margin-right: 6px; }
-.kcw .stats { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.kcw .stats { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 18px; }
 .kcw .stats h4 { font-size: 13px; font-weight: 800; }
 .kcw .stats div b { display: block; font-size: 30px; font-weight: 900; letter-spacing: -.05em; line-height: 1; margin-top: 2px; }
+.kcw .stats div b.txt { font-size: 21px; letter-spacing: -.03em; line-height: 1.1; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kcw .spark { position: relative; margin-top: auto; padding-top: 18px; }
+.kcw .spark + .share-foot { margin-top: 0; }
+.kcw .spark h4 { font-size: 13px; font-weight: 800; margin-bottom: 8px; }
+.kcw .spark-bars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; height: 92px; }
+.kcw .spark-bars div { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; min-height: 0; }
+.kcw .spark-bars i { display: block; height: var(--h); background: rgb(0 0 0 / .28); border-radius: 3px 3px 1px 1px; }
+.kcw .spark-bars i.peak { background: #000; }
+.kcw .spark-bars span { font-size: 10px; font-weight: 800; text-align: center; opacity: .6; line-height: 1; }
 .kcw .share-foot { position: relative; margin-top: auto; padding-top: 14px; display: flex; align-items: center; gap: 7px; font-weight: 900; font-size: 15px; letter-spacing: -.02em; }
 .kcw .share-foot .mark { width: 20px; height: 20px; }
 .kcw .share-foot em { font-style: normal; margin-left: auto; font-size: 12px; font-weight: 700; opacity: .65; }
@@ -313,3 +323,67 @@
   font-weight: 800; font-size: 18px; letter-spacing: -.01em; color: #fff; padding: 24px;
 }
 .kcw .loading a { color: var(--green); }
+
+/* =====================================================================
+   Mixtape look (after Wrapped 2025): black and paper-white grounds,
+   colour saved for the shapes and the numbers that matter, paper grain
+   over everything, hand-drawn doodles, tape and cut-out offset shadows.
+   ===================================================================== */
+.kcw { --paper: #f1ede4; --pop: var(--green); }
+.kcw .s-intro   { --bg: #0b0b0b;       --fg: #fff; --pop: var(--lime); }
+.kcw .s-hours   { --bg: var(--paper);  --fg: #000; --pop: var(--green); }
+.kcw .s-events  { --bg: #0b0b0b;       --fg: #fff; --pop: var(--hot); }
+.kcw .s-top     { --bg: #0b0b0b;       --fg: #fff; --pop: var(--orange); }
+.kcw .s-buddy   { --bg: #0b0b0b;       --fg: #fff; --pop: var(--violet); }
+.kcw .s-month   { --bg: var(--paper);  --fg: #000; --pop: var(--orange); }
+.kcw .s-persona { --bg: var(--paper);  --fg: #000; --pop: var(--hot); }
+.kcw .s-chapter { --bg: var(--paper);  --fg: #000; --pop: var(--blue); }
+.kcw .s-sum     { --bg: #0b0b0b;       --fg: #fff; --pop: var(--green); }
+
+/* Paper grain on every slide. */
+.kcw .grain {
+    position: absolute; inset: -50%; z-index: 15; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: .22; mix-blend-mode: multiply;
+    animation: kcw-grain .9s steps(3) infinite;
+  }
+.kcw .s-intro .grain, .kcw .s-events .grain, .kcw .s-top .grain, .kcw .s-buddy .grain, .kcw .s-sum .grain { mix-blend-mode: screen; opacity: .12; filter: invert(1); }
+@keyframes kcw-grain { 33% { transform: translate(-3%, 2%); } 66% { transform: translate(2%, -3%); } }
+
+/* A hand-drawn doodle per slide, drawn on when the slide opens. */
+.kcw .doodle { position: absolute; z-index: 1; pointer-events: none; width: 150px; color: var(--pop); }
+.kcw .doodle path { fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 900; stroke-dashoffset: 900; transition: stroke-dashoffset 1.4s var(--ease) .4s; }
+.kcw .active .doodle path { stroke-dashoffset: 0; }
+
+/* Cut-out offset shadows on the big numbers. */
+.kcw .huge { text-shadow: 6px 6px 0 var(--pop); }
+.kcw .s-chapter .huge, .kcw .s-hours .huge { -webkit-text-stroke: 0; }
+
+/* Highlighter swipe behind accent words. */
+.kcw .k span[style*="color"] { position: relative; }
+
+/* Final card: a taped-down cut-out. */
+.kcw .share { box-shadow: 0 18px 40px rgb(0 0 0 / .5); transform: rotate(-1.2deg); border-radius: 4px; }
+.kcw .share::before {
+    content: ''; position: absolute; z-index: 5; top: -6px; left: 50%; width: 110px; height: 26px;
+    transform: translateX(-50%) rotate(3deg);
+    background: rgb(255 255 255 / .55); box-shadow: 0 1px 3px rgb(0 0 0 / .15);
+    -webkit-mask: linear-gradient(90deg, transparent 0 3px, #000 3px calc(100% - 3px), transparent 0);
+  }
+.kcw .share .grain { z-index: 0; mix-blend-mode: multiply; opacity: .25; filter: none; }
+.kcw .share > * { position: relative; z-index: 1; }
+.kcw .share > .bgshape { position: absolute; z-index: 0; }
+.kcw .share .pic { box-shadow: 5px 5px 0 #000; transform: rotate(-3deg); }
+.kcw .stats div b { text-shadow: 3px 3px 0 rgb(0 0 0 / .18); }
+.kcw .share > .grain { position: absolute; }
+/* Doodles sit behind the words, above the slide's own colour. */
+.kcw .slide { isolation: isolate; }
+.kcw .doodle { z-index: -1; }
+/* Colour back on the paper slides: the shapes and the peak carry the pop. */
+.kcw .s-hours .sq { background: var(--green); box-shadow: 8px 8px 0 #000; }
+.kcw .s-hours .meter i { background: var(--green); box-shadow: inset 0 0 0 2px #000; }
+.kcw .s-month .col i { background: rgb(0 0 0 / .14); }
+.kcw .s-month .col.peak i { background: var(--yellow); box-shadow: 5px 5px 0 #000; }
+.kcw .s-chapter .dots i:nth-child(7n + 3) { background: var(--blue); }
+.kcw .s-chapter .dots i:nth-child(11n + 5) { background: var(--lime); }

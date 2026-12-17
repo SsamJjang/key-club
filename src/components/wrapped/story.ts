@@ -25,6 +25,51 @@ function topLine(e: TopEvent) {
   return `One of everything. A true sampler.`
 }
 
+// The last card: everything at a glance. Each piece only if there's data for it.
+function summaryLists(W: WrappedData) {
+  const SHORT = MONTHS.map(m => m.slice(0, 3))
+  const busiest = W.months
+    .map((h, i) => ({ h, i }))
+    .filter(m => m.h > 0)
+    .sort((a, b) => b.h - a.h)
+    .slice(0, 5)
+  const lists: string[] = []
+  if (W.topEvents.length) lists.push(`<div>
+          <h4>Top events</h4>
+          <ol>${W.topEvents.map((e, k) => `<li><span>${k + 1}</span>${esc(e.title)}</li>`).join('')}</ol>
+        </div>`)
+  if (busiest.length) lists.push(`<div>
+          <h4>Busiest months</h4>
+          <ol>${busiest.map((m, k) => `<li><span>${k + 1}</span>${SHORT[m.i]} · ${num(m.h)}h</li>`).join('')}</ol>
+        </div>`)
+  return lists.length ? `<div class="cols${lists.length > 1 ? ' two' : ''}">${lists.join('')}</div>` : ''
+}
+
+/** Hours by month, the busiest one in solid black. */
+function summaryChart(W: WrappedData) {
+  const top = Math.max(...W.months)
+  if (!(top > 0)) return ''
+  return `<div class="spark" aria-hidden="true">
+          <h4>Your year</h4>
+          <div class="spark-bars">${W.months
+            .map((h, i) => `<div><i class="${h === top ? 'peak' : ''}" style="--h:${Math.max(4, (h / top) * 100)}%"></i><span>${MONTHS[i][0]}</span></div>`)
+            .join('')}</div>
+        </div>`
+}
+
+function summaryStats(W: WrappedData): [string, string, boolean][] {
+  const out: [string, string, boolean][] = [
+    ['Hours served', num(W.hours), false],
+    ['Events', num(W.eventsServed), false],
+  ]
+  if (W.percentile != null && W.percentile >= 50) out.push(['Club rank', `Top ${Math.max(1, 100 - W.percentile)}%`, false])
+  else out.push(['Signed up', num(W.signedUp), false])
+  if (W.buddy) out.push(['Service buddy', esc(W.buddy.full_name.split(/\s+/)[0]), true])
+  if (W.serviceTime) out.push(['Service time', esc(W.serviceTime.name.join(' ').replace(/\.$/, '')), true])
+  out.push(['Club total', `${num(W.chapterHours)}h`, false])
+  return out
+}
+
 function cards(W: WrappedData): string[] {
   const out: string[] = []
 
@@ -145,14 +190,11 @@ function cards(W: WrappedData): string[] {
           <div class="pic">${pic(W.me)}</div>
           <div class="who">${esc(W.me.full_name)}<small>Member since ${W.me.member_since}</small></div>
         </div>
-        ${W.topEvents.length ? `<div class="cols"><div>
-          <h4>Top events</h4>
-          <ol>${W.topEvents.map((e, k) => `<li><span>${k + 1}</span>${esc(e.title)}</li>`).join('')}</ol>
-        </div></div>` : ''}
+        ${summaryLists(W)}
         <div class="stats">
-          <div><h4>Hours served</h4><b>${num(W.hours)}</b></div>
-          <div><h4>Events</h4><b>${W.attended}</b></div>
+          ${summaryStats(W).map(([h, v, txt]) => `<div><h4>${h}</h4><b${txt ? ' class="txt"' : ''}>${v}</b></div>`).join('')}
         </div>
+        ${summaryChart(W)}
         <div class="share-foot"><span class="mark"></span>${CLUB}<em>Wrapped ${W.year}</em></div>
       </div>
       <div class="actions rise" style="--d:.6s">
@@ -164,11 +206,21 @@ function cards(W: WrappedData): string[] {
   return out
 }
 
+// Marker scribbles: a star, a loop, a squiggle, an arrow, a burst. Each with
+// where it sits on its slide.
+const DOODLES: [string, string][] = [
+  ['M80 12l16 44 46 2-36 28 13 46-39-27-39 27 13-46-36-28 46-2z', 'right:-20px; top:96px; transform:rotate(12deg)'],
+  ['M20 90c10-50 90-70 110-30s-40 80-80 60S30 40 90 30s60 40 40 70', 'right:-30px; bottom:120px; transform:rotate(-8deg)'],
+  ['M10 80c15-30 30 30 45 0s30 30 45 0 30 30 45 0', 'left:-14px; bottom:60px; transform:rotate(-6deg)'],
+  ['M20 130C40 70 80 40 140 30M140 30l-30-4M140 30l-10 28', 'right:6px; top:110px; transform:rotate(4deg)'],
+  ['M80 10v40M80 110v40M10 80h40M110 80h40M30 30l28 28M102 102l28 28M130 30l-28 28M58 102l-28 28', 'left:-30px; top:120px; transform:scale(.8) rotate(10deg)'],
+]
+
 const PAUSE = '<path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z"/>'
 const PLAY = '<path d="M8 5v14l11-7z"/>'
 
 /** Builds the story inside `root` and starts it. Returns a cleanup. */
-export function mountStory(root: HTMLElement, W: WrappedData, onClose: () => void): () => void {
+export function mountStory(root: HTMLElement, W: WrappedData, onClose: () => void, start = 0, onSlide?: (n: number) => void): () => void {
   root.innerHTML = `
     <div class="stage">
       <div class="phone">
@@ -192,6 +244,12 @@ export function mountStory(root: HTMLElement, W: WrappedData, onClose: () => voi
   const phone = $<HTMLElement>('.phone')
   const pauseIco = $<SVGElement>('[data-act="pause"] svg')
   const slides = [...root.querySelectorAll<HTMLElement>('.slide')]
+  // Grain on every slide (and the final card), plus one hand-drawn doodle each.
+  slides.forEach((sl, i) => {
+    const [d, pos] = DOODLES[i % DOODLES.length]
+    sl.insertAdjacentHTML('afterbegin', `<i class="grain"></i><svg class="doodle" style="${pos}" viewBox="0 0 160 160" aria-hidden="true"><path d="${d}"/></svg>`)
+  })
+  root.querySelector('.share')?.insertAdjacentHTML('afterbegin', '<i class="grain"></i>')
   const barsEl = $<HTMLElement>('.bars')
   barsEl.innerHTML = slides.map(() => '<div class="bar"><i></i></div>').join('')
   const fills = [...barsEl.querySelectorAll<HTMLElement>('i')]
@@ -230,6 +288,7 @@ export function mountStory(root: HTMLElement, W: WrappedData, onClose: () => voi
     void s.offsetWidth // restart transitions on re-entry
     s.classList.add('active')
     cur = n
+    onSlide?.(n)
     elapsed = 0
     fills.forEach((f, k) => (f.style.width = k < n ? '100%' : '0%'))
     phone.classList.toggle('ink', 'ink' in s.dataset)
@@ -302,7 +361,7 @@ export function mountStory(root: HTMLElement, W: WrappedData, onClose: () => voi
   }
   document.addEventListener('keydown', onKey)
 
-  go(0)
+  go(Math.max(0, Math.min(start, slides.length - 1)))
   raf = requestAnimationFrame(t => { last = t; raf = requestAnimationFrame(tick) })
 
   return () => {

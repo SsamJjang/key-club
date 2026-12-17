@@ -11,29 +11,51 @@ const wrappedYear = () => {
   return now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear()
 }
 
+// Kept for the session: leaving Wrapped and coming back picks up where you
+// were instead of rebuilding and starting over.
+const cache = new Map<string, WrappedData>()
+const slideKey = (id: string, year: number) => `kc-wrapped-slide:${id}:${year}`
+
 export default function Wrapped() {
   const { profile } = useAuth()
   const navigate = useNavigate()
   const root = useRef<HTMLDivElement>(null)
-  const [data, setData] = useState<WrappedData | null>(null)
+  const year = wrappedYear()
+  const [data, setData] = useState<WrappedData | null>(() => (profile ? cache.get(`${profile.id}:${year}`) ?? null : null))
   const [error, setError] = useState<string | null>(null)
 
+  // Keyed on the id, not the profile object: a token refresh (switching tabs)
+  // hands us a new but identical profile, which used to restart the story.
+  const profileRef = useRef(profile)
+  profileRef.current = profile
+  const id = profile?.id
   useEffect(() => {
-    if (!profile) return
+    const me = profileRef.current
+    if (!id || !me) return
+    const hit = cache.get(`${id}:${year}`)
+    if (hit) {
+      setData(hit)
+      return
+    }
     let live = true
-    loadWrapped(profile, wrappedYear())
-      .then(d => live && setData(d))
+    loadWrapped(me, year)
+      .then(d => {
+        cache.set(`${id}:${year}`, d)
+        if (live) setData(d)
+      })
       .catch(e => {
         console.error('Could not build Wrapped', e)
         if (live) setError('Couldn’t load your Wrapped. Try again in a bit.')
       })
     return () => { live = false }
-  }, [profile])
+  }, [id, year])
 
   useEffect(() => {
     if (!data || !root.current) return
     const close = () => (window.history.length > 1 ? navigate(-1) : navigate('/'))
-    return mountStory(root.current, data, close)
+    const key = slideKey(data.me.id, data.year)
+    const start = Number(sessionStorage.getItem(key)) || 0
+    return mountStory(root.current, data, close, start, n => sessionStorage.setItem(key, String(n)))
   }, [data, navigate])
 
   useEffect(() => {
