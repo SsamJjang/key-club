@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Avatar } from './ui'
 import { LogoWordmark } from './Logo'
+import Christmas, { isSnowSeason, setSnow, useSnow } from './Christmas'
 
 const LINKS = [
   { to: '/', label: 'Home', end: true, icon: 'M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
@@ -37,6 +38,8 @@ function AccountMenu() {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
+  const snow = useSnow()
+
   if (!profile) return null
 
   const badge = profile.board?.label ?? (profile.role !== 'member' ? profile.role : null)
@@ -66,6 +69,16 @@ function AccountMenu() {
           <MenuLink to="/me">My profile</MenuLink>
           <MenuLink to="/absent">Can’t make it?</MenuLink>
           {isAdmin && <MenuLink to="/admin">Admin</MenuLink>}
+          {isSnowSeason() && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => setSnow(!snow)}
+              className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-[var(--surface-2)]"
+            >
+              {snow ? 'Turn off snow' : 'Let it snow'}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -167,6 +180,8 @@ export default function Layout() {
           ))}
         </div>
       </nav>
+
+      {isSnowSeason() && <Christmas />}
     </div>
   )
 }
