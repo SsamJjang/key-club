@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 
 /* ------------------------------------------------------------------------
  * Christmas: snow that falls and piles up on cards, headlines and the
@@ -43,7 +44,10 @@ export function isSnowSeason(d = new Date()) {
 // ---- engine ---------------------------------------------------------------
 
 const COL = 3 // px per snow column
-const LIGHT_COLORS = ['#ff4d4d', '#ffd23f', '#35d07f', '#4ea8ff', '#ff8f3d']
+const LIGHT_COLORS = ['#ff4d4d', '#ffd23f', '#35d07f', '#4ea8ff', '#ff8f3d', '#ffe2a8', '#c58cff', '#ff6fb5', '#e6f2ff']
+// Each string is wired with one of these: classic multicolour, warm white,
+// red and green, icy blue and white, candy cane, jewel tones, everything.
+const PALETTES = [[0, 1, 2, 3, 4], [5], [0, 2], [3, 8], [0, 5], [6, 3, 7], [0, 1, 2, 3, 4, 6, 7]]
 
 type Flake = { x: number; y: number; r: number; vy: number; ph: number; sw: number }
 type Clump = { x: number; y: number; vx: number; vy: number; r: number; amt: number }
@@ -364,7 +368,7 @@ function edgesOf(base: Float32Array, open: boolean) {
 const LINK = 8 // px of wire per rope link
 const BULB_EVERY = 3 // links between bulbs, so a bulb every ~24px of wire
 
-type Bulb = { i: number; color: number; tilt: number; ang: number; av: number; flick: number }
+type Bulb = { i: number; slot: number; tilt: number; ang: number; av: number; flick: number }
 type Rope = {
   key: string
   x: Float32Array
@@ -374,11 +378,14 @@ type Rope = {
   rest: Float32Array // per link
   pin: Int16Array // hook index for points nailed to a hook, else -1
   bulbs: Bulb[]
+  palette: number[]
+  phase: number // each string runs its patterns on its own clock
+  order: number // ...and in its own order
   seed: number
   live: boolean
 }
 /** How a string is hung: hook positions along it and the slack left in each span. */
-type Plan = { key: string; hx: number[]; slack: number[] }
+type Plan = { key: string; hx: number[]; hy: number[]; slack: number[] }
 type Str = { rope: Rope; hooks: number[]; y: number; clip: boolean }
 
 function rng(seed: number) {
@@ -397,18 +404,19 @@ function rng(seed: number) {
  */
 function planString(x0: number, x1: number, seed: number, minGap: number, maxGap: number, maxSlack: number): Omit<Plan, 'key'> {
   const r = rng(seed)
-  const hx = [x0], slack: number[] = []
+  const hx = [x0], hy = [0], slack: number[] = []
   let x = x0
   while (x < x1 - 1) {
     let next = x + minGap + r() * (maxGap - minGap)
     if (x1 - next < minGap * 0.7) next = x1
     hx.push(next)
+    hy.push(0)
     const k = r()
     const s = k < 0.4 ? 0.015 + r() * 0.03 : k < 0.75 ? 0.06 + r() * 0.08 : 0.13 + r() * 0.1
     slack.push(Math.min(maxSlack, s))
     x = next
   }
-  return { hx, slack }
+  return { hx, hy, slack }
 }
 
 // The patterns all strings cycle through together, crossfading between them.
@@ -453,7 +461,18 @@ type Part = {
   h: Float32Array
   seeded: boolean
 }
-type Info = { key: string; part: Part | null; box: boolean; lights: boolean; plan: Plan | null; rope: Rope | null; seed: number }
+type Info = {
+  key: string
+  part: Part | null
+  box: boolean
+  visible: boolean
+  radius: number
+  clips: Element[] // ancestors that clip it (overflow hidden/auto/clip)
+  lights: boolean
+  plan: Plan | null
+  rope: Rope | null
+  seed: number
+}
 type Surface = { part: Part; left: number; top: number }
 
 function newPart(dx: number, dy: number, width: number, base: Float32Array, cap: number, open = false, old?: Part): Part {
@@ -495,7 +514,6 @@ class Winter {
   private floorPart: Part | null = null
   private headerRope: Rope | null = null
   private headerPlan: Plan | null = null
-  private cardCount = 0
   private els: Element[] = []
   private nextScan = 0
   private surfaces: Surface[] = []
@@ -512,8 +530,23 @@ class Winter {
   private dims = LIGHT_COLORS.map((c) => mix(c, '#1a1410', 0.6))
   private hots = LIGHT_COLORS.map((c) => mix(c, '#ffffff', 0.55))
 
-  constructor(private canvas: HTMLCanvasElement) {
+  private pctx: CanvasRenderingContext2D
+  private floorSurface: Surface | null = null
+  private mo: MutationObserver
+
+  /** canvas: fixed to the screen. pcanvas, inside page: scrolls with the document. */
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private page: HTMLDivElement,
+    private pcanvas: HTMLCanvasElement,
+  ) {
     this.ctx = canvas.getContext('2d')!
+    this.pctx = pcanvas.getContext('2d')!
+    // New boxes (a route change, a filter) get snow straight away.
+    this.mo = new MutationObserver(() => {
+      this.nextScan = 0
+    })
+    this.mo.observe(document.body, { childList: true, subtree: true })
     this.resize()
     for (let i = 0; i < this.flakeTarget(); i++) this.flakes.push(this.newFlake(Math.random() * this.H))
     window.addEventListener('pointerdown', this.onDown, { capture: true })
@@ -529,6 +562,7 @@ class Winter {
 
   destroy() {
     cancelAnimationFrame(this.raf)
+    this.mo.disconnect()
     window.removeEventListener('pointerdown', this.onDown, { capture: true })
     window.removeEventListener('pointermove', this.onMove, { capture: true })
     window.removeEventListener('pointerup', this.onUp, { capture: true })
@@ -621,8 +655,11 @@ class Winter {
     this.W = W
     this.H = H
     this.dpr = dpr
-    this.canvas.width = Math.round(W * dpr)
-    this.canvas.height = Math.round(H * dpr)
+    this.canvas.width = this.pcanvas.width = Math.round(W * dpr)
+    this.canvas.height = this.pcanvas.height = Math.round(H * dpr)
+    this.page.style.width = `${W}px`
+    this.pcanvas.style.width = `${W}px`
+    this.pcanvas.style.height = `${H}px`
     this.shovel.setScale(Math.max(0.6, Math.min(0.85, W / 1500)))
     this.shovel.sleeping = false
     while (this.flakes.length < this.flakeTarget()) this.flakes.push(this.newFlake(Math.random() * H))
@@ -634,43 +671,159 @@ class Winter {
     this.els = Array.from(
       document.querySelectorAll('main .card, main .btn, main img, main [class*="rounded"], main [class*="border"], main [class*="bg-"]'),
     )
+    for (const el of this.els) {
+      const info = this.infoFor(el)
+      if (info.box) info.visible = 'checkVisibility' in el ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : true
+    }
   }
 
   /**
    * Snow only lands on things that read as a solid box: a fill, a visible
-   * border or a picture. Never on text, never on layout wrappers.
+   * border or a picture. Never on text, layout wrappers, circles or pills.
    */
   private infoFor(el: Element): Info {
     let info = this.infos.get(el)
     if (!info) {
       let box = false
+      let radius = 0
+      const clips: Element[] = []
       if (!el.matches('input, textarea, select, [contenteditable]') && !el.closest('table, [role="grid"], .ProseMirror')) {
         const cs = getComputedStyle(el)
-        const radius = parseFloat(cs.borderTopLeftRadius) || 0
+        radius = parseFloat(cs.borderTopLeftRadius) || 0
         const filled = cs.backgroundImage !== 'none' || alphaOf(cs.backgroundColor) > 0.08
         const bordered = parseFloat(cs.borderTopWidth) > 0.5 && alphaOf(cs.borderTopColor) > 0.1
         box = el.tagName === 'IMG' || el.classList.contains('card') || el.classList.contains('btn') || ((filled || bordered) && radius > 0)
+        if (box) {
+          for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+            const ac = getComputedStyle(a)
+            if (ac.overflowX !== 'visible' || ac.overflowY !== 'visible') clips.push(a)
+          }
+        }
       }
+      const g = rng(Math.floor(Math.random() * 1e9))
       info = {
         key: '',
         part: null,
         box,
-        lights: el.classList.contains('card') && this.cardCount++ % 3 === 0,
+        visible: true,
+        radius,
+        clips,
+        lights: el.classList.contains('card') && g() < 0.4,
         plan: null,
         rope: null,
-        seed: 1 + Math.floor(Math.random() * 1e6),
+        seed: 1 + Math.floor(g() * 1e6),
       }
       this.infos.set(el, info)
     }
     return info
   }
 
-  private refresh(el: Element, info: Info, r: DOMRect) {
-    const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0
-    const key = `${Math.round(r.width)}|${radius}`
+  private refresh(info: Info, width: number) {
+    const key = String(Math.round(width))
     if (key === info.key) return
     info.key = key
-    info.part = newPart(0, 0, r.width, cardBase(r.width, Math.min(radius, r.width / 2)), Math.min(16, 5 + r.width * 0.018), false, info.part ?? undefined)
+    info.part = newPart(0, 0, width, cardBase(width, Math.min(info.radius, width / 2)), Math.min(16, 5 + width * 0.018), false, info.part ?? undefined)
+  }
+
+  /** How a card's string is hung. Every card does it its own way. */
+  private cardPlan(info: Info, w: number): Plan {
+    const g = rng(info.seed)
+    const style = g()
+    let plan: Omit<Plan, 'key'>
+    if (style < 0.35) {
+      // Wrapped round a corner: first hook partway down the side.
+      const right = g() < 0.5
+      const reach = w * (0.45 + g() * 0.4)
+      plan = planString(0, reach, info.seed, 45, 130, 0.2)
+      plan.hy[0] = 18 + g() * 50
+      if (right) {
+        plan.hx = plan.hx.map((x) => w - x)
+        plan.hx.reverse()
+        plan.hy.reverse()
+        plan.slack.reverse()
+      }
+    } else if (style < 0.7) {
+      // A run along part of the top.
+      const a = 16 + g() * 0.3 * w, b = w - 16 - g() * 0.3 * w
+      plan = b - a > 140 ? planString(a, b, info.seed, 50, 150, 0.18) : planString(16, w - 16, info.seed, 50, 150, 0.18)
+    } else {
+      // Edge to edge, a few long lazy swags.
+      plan = planString(10, w - 10, info.seed, 90, 190, 0.22)
+    }
+    return { key: String(Math.round(w)), ...plan }
+  }
+
+  private buildSurfaces() {
+    const hr = this.header?.getBoundingClientRect()
+    this.bandTop = hr && hr.bottom > 0 ? hr.bottom : 0
+    const tab = document.querySelector('nav.fixed')?.getBoundingClientRect()
+    this.floor = tab && tab.height > 0 ? tab.top : this.H
+
+    // The page layer is pinned to the document at today's scroll position, so
+    // when the browser scrolls ahead of us it carries the snow along exactly.
+    const rootBottom = document.getElementById('root')?.getBoundingClientRect().bottom ?? this.H
+    this.page.style.transform = `translate(${window.scrollX}px, ${window.scrollY}px)`
+    this.page.style.height = `${Math.max(0, Math.min(this.H, rootBottom))}px`
+
+    const list: Surface[] = []
+    const strings: Str[] = []
+    for (const el of this.els) {
+      if (!el.isConnected) continue
+      const info = this.infoFor(el)
+      if (!info.box || !info.visible) continue
+      const r = el.getBoundingClientRect()
+      if (r.width < 60 || r.height < 24 || r.bottom < this.bandTop || r.top > this.floor) continue
+      if (info.radius >= Math.min(r.width, r.height) / 2 - 1) continue // circles and pills
+      if (el.tagName === 'IMG' && r.width < 100) continue // avatars and icons
+      // Only the part of the top edge that isn't clipped away by a parent.
+      let left = r.left, right = r.right, hidden = false
+      for (const c of info.clips) {
+        const cr = c.getBoundingClientRect()
+        if (r.top < cr.top - 1 || r.top > cr.bottom - 2) {
+          hidden = true
+          break
+        }
+        left = Math.max(left, cr.left)
+        right = Math.min(right, cr.right)
+      }
+      if (hidden || right - left < 60) continue
+      this.refresh(info, right - left)
+      const p = info.part!
+      if (r.top >= this.bandTop && r.top <= this.floor - 4) {
+        this.seed(p)
+        list.push({ part: p, left, top: r.top })
+      }
+      if (info.lights && right - left >= 200 && r.top > this.bandTop - 60 && r.top < this.floor) {
+        const w = right - left
+        if (info.plan?.key !== String(Math.round(w))) info.plan = this.cardPlan(info, w)
+        const hooks: number[] = []
+        info.plan.hx.forEach((x, k) => hooks.push(left + x, r.top + 1 + info!.plan!.hy[k]))
+        info.rope = this.ropeFor(info.rope, info.plan, hooks, info.seed, PALETTES[info.seed % PALETTES.length])
+        strings.push({ rope: info.rope, hooks, y: r.top + 1, clip: true })
+      } else if (info.rope) {
+        info.rope.live = false
+      }
+    }
+
+    if (!this.floorPart || this.floorPart.width !== this.W) {
+      const n = Math.max(2, Math.floor(this.W / COL) + 1)
+      this.floorPart = newPart(0, 0, this.W, new Float32Array(n), 11, true, this.floorPart ?? undefined)
+    }
+    this.seed(this.floorPart)
+    this.floorSurface = { part: this.floorPart, left: 0, top: this.floor }
+    list.push(this.floorSurface)
+    this.surfaces = list
+
+    if (hr && hr.bottom > 0) {
+      const pk = String(this.W)
+      if (this.headerPlan?.key !== pk) this.headerPlan = { key: pk, ...planString(-14, this.W + 14, 20261225, 70, 190, 0.2) }
+      const y = hr.bottom - 1
+      const hooks: number[] = []
+      for (const x of this.headerPlan.hx) hooks.push(x, y)
+      this.headerRope = this.ropeFor(this.headerRope, this.headerPlan, hooks, 3, PALETTES[0])
+      strings.push({ rope: this.headerRope, hooks, y, clip: false })
+    }
+    this.strings = strings
   }
 
   private seed(p: Part) {
@@ -686,64 +839,6 @@ class Winter {
   private capAt(p: Part, i: number) {
     if (Number.isNaN(p.base[i])) return 0
     return Math.max(0, Math.min(p.cap, p.edge[i] * 0.75 + 0.6))
-  }
-
-  private buildSurfaces() {
-    const hr = this.header?.getBoundingClientRect()
-    this.bandTop = hr && hr.bottom > 0 ? hr.bottom : 0
-    const tab = document.querySelector('nav.fixed')?.getBoundingClientRect()
-    this.floor = tab && tab.height > 0 ? tab.top : this.H
-
-    const list: Surface[] = []
-    const strings: Str[] = []
-    for (const el of this.els) {
-      if (!el.isConnected) continue
-      const info = this.infoFor(el)
-      if (!info.box) continue
-      const r = el.getBoundingClientRect()
-      if (r.width < 60 || r.height < 24 || r.bottom < this.bandTop || r.top > this.floor) continue
-      this.refresh(el, info, r)
-      const p = info.part!
-      if (r.top >= this.bandTop && r.top <= this.floor - 4) {
-        this.seed(p)
-        list.push({ part: p, left: r.left, top: r.top })
-      }
-      if (info.lights && r.width >= 220 && r.top > this.bandTop - 60 && r.top < this.floor) {
-        const pk = String(Math.round(r.width))
-        if (info.plan?.key !== pk) {
-          // Along part of the card's top, not always edge to edge.
-          const g = rng(info.seed)
-          const a = 16 + g() * 0.3 * r.width, b = r.width - 16 - g() * 0.3 * r.width
-          const [s0, s1] = b - a > 140 ? [a, b] : [16, r.width - 16]
-          info.plan = { key: pk, ...planString(s0, s1, info.seed, 50, 150, 0.18) }
-        }
-        const hooks: number[] = []
-        for (const x of info.plan.hx) hooks.push(r.left + x, r.top + 1)
-        info.rope = this.ropeFor(info.rope, info.plan, hooks, info.seed)
-        strings.push({ rope: info.rope, hooks, y: r.top + 1, clip: true })
-      } else if (info.rope) {
-        info.rope.live = false
-      }
-    }
-
-    if (!this.floorPart || this.floorPart.width !== this.W) {
-      const n = Math.max(2, Math.floor(this.W / COL) + 1)
-      this.floorPart = newPart(0, 0, this.W, new Float32Array(n), 11, true, this.floorPart ?? undefined)
-    }
-    this.seed(this.floorPart)
-    list.push({ part: this.floorPart, left: 0, top: this.floor })
-    this.surfaces = list
-
-    if (hr && hr.bottom > 0) {
-      const pk = String(this.W)
-      if (this.headerPlan?.key !== pk) this.headerPlan = { key: pk, ...planString(-14, this.W + 14, 20261225, 70, 190, 0.2) }
-      const y = hr.bottom - 1
-      const hooks: number[] = []
-      for (const x of this.headerPlan.hx) hooks.push(x, y)
-      this.headerRope = this.ropeFor(this.headerRope, this.headerPlan, hooks, 3)
-      strings.push({ rope: this.headerRope, hooks, y, clip: false })
-    }
-    this.strings = strings
   }
 
   private terrain(p: Part, i: number) {
@@ -850,7 +945,7 @@ class Winter {
 
   // ---- light strings ----
 
-  private ropeFor(rope: Rope | null, plan: Plan, hooks: number[], seed: number): Rope {
+  private ropeFor(rope: Rope | null, plan: Plan, hooks: number[], seed: number, palette: number[]): Rope {
     const key = `${plan.key}|${plan.hx.length}`
     // Rebuild on a new plan; re-hang if it was off screen or jumped (a route
     // change), so it doesn't come whipping in from somewhere else.
@@ -860,7 +955,7 @@ class Winter {
     const links: number[] = []
     const lens: number[] = []
     for (let s = 0; s < spans; s++) {
-      const chord = plan.hx[s + 1] - plan.hx[s]
+      const chord = Math.hypot(hooks[s * 2 + 2] - hooks[s * 2], hooks[s * 2 + 3] - hooks[s * 2 + 1])
       const wire = chord * (1 + plan.slack[s])
       const k = Math.max(2, Math.round(wire / LINK))
       links.push(k)
@@ -876,13 +971,16 @@ class Winter {
       rest: new Float32Array(n - 1),
       pin: new Int16Array(n).fill(-1),
       bulbs: [],
+      palette,
+      phase: rng(seed * 3 + 5)() * 40,
+      order: Math.floor(rng(seed * 5 + 3)() * SEQUENCE.length),
       seed,
       live: true,
     }
     let i = 0
     for (let s = 0; s < spans; s++) {
       const ax = hooks[s * 2], ay = hooks[s * 2 + 1], bx = hooks[s * 2 + 2], by = hooks[s * 2 + 3]
-      const sag = Math.sqrt((3 * (bx - ax) ** 2 * plan.slack[s]) / 8)
+      const sag = Math.sqrt((3 * ((bx - ax) ** 2 + (by - ay) ** 2) * plan.slack[s]) / 8)
       r.pin[i] = s
       for (let k = 0; k < links[s]; k++, i++) {
         const t = k / links[s]
@@ -897,10 +995,13 @@ class Winter {
 
     // Bulbs every few links of wire, so a long swag carries more of them.
     const g = rng(seed * 7 + 1)
-    let c = Math.floor(g() * LIGHT_COLORS.length)
+    const shuffled = g() < 0.35
+    let c = Math.floor(g() * palette.length)
+    const every = BULB_EVERY + (g() < 0.3 ? 1 : 0)
     for (let j = 1; j < n - 1; j++) {
-      if (j % BULB_EVERY !== 1 || r.pin[j] >= 0) continue
-      r.bulbs.push({ i: j, color: c++ % LIGHT_COLORS.length, tilt: (g() - 0.5) * 0.8, ang: 0, av: 0, flick: 0 })
+      if (j % every !== 1 || r.pin[j] >= 0) continue
+      const slot = shuffled ? Math.floor(g() * palette.length) : c++ % palette.length
+      r.bulbs.push({ i: j, slot, tilt: (g() - 0.5) * 0.9, ang: 0, av: 0, flick: 0 })
     }
     return r
   }
@@ -1058,17 +1159,20 @@ class Winter {
     const n = r.x.length
 
     // Pattern: crossfade between this mode and the last.
-    const slot = Math.floor(this.t / MODE_LEN)
+    const t = this.t + r.phase
+    const slot = Math.floor(t / MODE_LEN) + r.order
     const cur = SEQUENCE[slot % SEQUENCE.length], prev = SEQUENCE[(slot + SEQUENCE.length - 1) % SEQUENCE.length]
-    const w = Math.min(1, (this.t % MODE_LEN) / 1.2)
+    const w = Math.min(1, (t % MODE_LEN) / 1.2)
 
     // Light first, under the wire: soft pools of colour on the page.
     const levels = r.bulbs.map((b, k) => {
-      let l = level(prev, k + r.seed, this.t) * (1 - w) + level(cur, k + r.seed, this.t) * w
+      let l = level(prev, k + r.seed, t) * (1 - w) + level(cur, k + r.seed, t) * w
       if (b.flick > 0 && Math.random() < 0.5) l *= 0.06
       return l
     })
-    const colors = r.bulbs.map((b) => ((cur === 2 && w > 0.5) || (prev === 2 && w <= 0.5) ? (b.color + Math.floor(this.t * 2.2)) % LIGHT_COLORS.length : b.color))
+    const stepping = (cur === 2 && w > 0.5) || (prev === 2 && w <= 0.5)
+    const pal = r.palette
+    const colors = r.bulbs.map((b) => pal[(b.slot + (stepping ? Math.floor(t * 2.2) : 0)) % pal.length])
     ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
     r.bulbs.forEach((b, k) => {
       const l = levels[k]
@@ -1125,34 +1229,37 @@ class Winter {
   }
 
   private draw() {
-    const ctx = this.ctx
+    const fixed = this.ctx, page = this.pctx
     const dark = document.documentElement.classList.contains('dark')
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
-    ctx.clearRect(0, 0, this.W, this.H)
+    for (const c of [fixed, page]) {
+      c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+      c.clearRect(0, 0, this.W, this.H)
+    }
 
-    // Page-attached snow and lights stay below the sticky header.
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, this.bandTop, this.W, this.H - this.bandTop)
-    ctx.clip()
-    for (const s of this.surfaces) this.drawPile(s, dark)
+    // Snow on boxes and the cards' lights go on the page layer, which sits
+    // under the sticky header and tab bar. drawPile/drawString paint on
+    // this.ctx, so point it at the page layer for them.
+    this.ctx = page
+    for (const s of this.surfaces) if (s !== this.floorSurface) this.drawPile(s, dark)
     for (const s of this.strings) if (s.clip) this.drawString(s.rope, dark)
-    ctx.restore()
+    this.ctx = fixed
+
+    if (this.floorSurface) this.drawPile(this.floorSurface, dark)
     for (const s of this.strings) if (!s.clip) this.drawString(s.rope, dark)
 
     const img = dark ? this.flakeDark : this.flakeLight
-    ctx.globalAlpha = dark ? 0.9 : 1
+    fixed.globalAlpha = dark ? 0.9 : 1
     for (const f of this.flakes) {
       const s = f.r * 3
-      ctx.drawImage(img, f.x - s / 2, f.y - s / 2, s, s)
+      fixed.drawImage(img, f.x - s / 2, f.y - s / 2, s, s)
     }
     for (const c of this.clumps) {
       const s = c.r * 2.6
-      ctx.drawImage(img, c.x - s / 2, c.y - s / 2, s, s)
+      fixed.drawImage(img, c.x - s / 2, c.y - s / 2, s, s)
     }
-    ctx.globalAlpha = 1
+    fixed.globalAlpha = 1
 
-    this.shovel.draw(ctx, dark)
+    this.shovel.draw(fixed, dark)
   }
 
   private frame = (now: number) => {
@@ -1175,13 +1282,28 @@ class Winter {
 export default function Christmas() {
   const on = useSnow()
   const ref = useRef<HTMLCanvasElement>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
+  const pageCanvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
-    if (!on || !ref.current) return
-    const w = new Winter(ref.current)
+    if (!on || !ref.current || !pageRef.current || !pageCanvasRef.current) return
+    const w = new Winter(ref.current, pageRef.current, pageCanvasRef.current)
     return () => w.destroy()
   }, [on])
 
   if (!on) return null
-  return <canvas ref={ref} aria-hidden className="pointer-events-none fixed inset-0 z-[60] h-full w-full" />
+  return (
+    <>
+      <canvas ref={ref} aria-hidden className="pointer-events-none fixed inset-0 z-[60] h-full w-full" />
+      {createPortal(
+        // In the document, not fixed: it scrolls with the page on the
+        // compositor, so snow never trails the boxes it sits on. Clipped to the
+        // content's height so it can't make the page any longer.
+        <div ref={pageRef} aria-hidden className="pointer-events-none absolute left-0 top-0 z-30 overflow-hidden">
+          <canvas ref={pageCanvasRef} className="block" />
+        </div>,
+        document.body,
+      )}
+    </>
+  )
 }
